@@ -2,6 +2,8 @@
 
 一款为小说作者、编辑与校对人员设计的 Windows 双窗 TXT 校对工具：**同时打开原稿与修订稿，自动对比并高亮每一处差异**，内置行首缩进、段落空行、章节序号、标点全半角等小说校对常用功能。绿色单文件，免安装、无额外依赖。
 
+![Nootepad-- 双窗对比界面](https://github.com/mengyvleihen/Nootepad--/releases/download/v1.2.0/screenshot-compare.png)
+
 > **关于名称**：本项目以 `Nootepad--` 作为发布名称（此前工作名为《双窗小说校对器》）。它是独立实现的原创程序（C# / WinForms），**不是 `notepad--` 或 Notepad++ 的代码分支，与二者没有代码继承关系**。在“尽快打开大文件、按需渲染”这一目标上，它和 notepad--、EmEditor 等编辑器追求一致；本项目采用了自己的实现方案（详见下文“大文件快速打开”）。
 
 ## 功能特性
@@ -41,7 +43,7 @@
 
 ## 快速开始
 
-1. 从本仓库的 **Actions → build** 产物（Artifact）下载 `Nootepad--.exe`，或按下方步骤自行构建。
+1. 直接下载可执行文件：[Nootepad--.exe（v1.2.0）](https://github.com/mengyvleihen/Nootepad--/releases/download/v1.2.0/Nootepad--.exe)（也可在 [Releases](https://github.com/mengyvleihen/Nootepad--/releases) 页面或 Actions 的构建产物中获取），或按下方步骤自行构建。
 2. 双击运行 `Nootepad--.exe`：
    - 首页点击“打开文件”只开一个窗格；点击“对比两份文件”同时选择两份 TXT 即进入双窗对比。
    - 也可以把一份或两份 TXT 直接拖到程序窗口，或拖到 exe 图标上。
