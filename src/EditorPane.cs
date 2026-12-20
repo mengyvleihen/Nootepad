@@ -247,7 +247,9 @@ namespace Nootepad
                 || msg == 0x0100 || msg == 0x0101 || msg == 0x0102 // WM_KEYDOWN / WM_KEYUP / WM_CHAR
                 || msg == 0x0005 // WM_SIZE
                 || msg == Native.EM_LINESCROLL || msg == 0x00B5 || msg == Native.EM_SCROLLCARET
-                || msg == 0x0201 || msg == 0x0202; // WM_LBUTTONDOWN / WM_LBUTTONUP
+                || msg == 0x0201 || msg == 0x0202 // WM_LBUTTONDOWN / WM_LBUTTONUP
+                || msg == 0x0203 // WM_LBUTTONDBLCLK
+                || msg == 0x0007; // WM_SETFOCUS：获得焦点时 RichEdit 可能把光标所在行滚入视野
         }
 
         protected override void WndProc(ref Message m)
@@ -662,6 +664,8 @@ namespace Nootepad
             base.OnPaint(e);
             using (var pen = new Pen(Theme.Current.Border)) e.Graphics.DrawLine(pen, 0, 0, 0, Height);
         }
+
+        public bool IsBusy { get { return _loading || _formatting; } }
 
         public void FocusEditor()
         {
@@ -1145,15 +1149,18 @@ namespace Nootepad
             return Math.Max(1, end - start);
         }
 
-        /// <summary>把首个可见位置滚动到指定物理行（程序主动滚动，不触发同步回调）。</summary>
+        /// <summary>把首个可见位置滚动到指定物理行（程序主动滚动，不触发同步回调；自动换行时 RichEdit 的 EM_LINESCROLL 偶尔会多滚一行，这里回读校正）。</summary>
         public void ScrollFirstVisiblePhysicalRow(int physRow)
         {
             if (_rtb.IsDisposed) return;
             if (physRow < 0) physRow = 0;
             IntPtr h = _rtb.Handle;
-            int cur = Native.GetFirstVisibleLine(h);
-            if (physRow == cur) return;
-            ProgrammaticScroll(h, physRow - cur);
+            for (int attempt = 0; attempt < 4; attempt++)
+            {
+                int cur = Native.GetFirstVisibleLine(h);
+                if (cur == physRow) return;
+                ProgrammaticScroll(h, physRow - cur);
+            }
         }
 
         public void ScrollToLine(int line, bool contextAbove, bool moveCaret)

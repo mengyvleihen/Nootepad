@@ -49,7 +49,7 @@ namespace Nootepad
         // 菜单项
         private ToolStripMenuItem _miNew, _miOpen, _miOpenCompare, _miSave, _miSaveAs, _miSaveAll, _miReload, _miPrint, _miRecentRoot, _miExit;
         private ToolStripMenuItem _miUndo, _miRedo, _miCut, _miCopy, _miPaste, _miDelete, _miSelectAll, _miFind, _miReplace, _miFindNext, _miFindPrev, _miGoTo;
-        private ToolStripMenuItem _miWordWrap, _miOverview, _miFont, _miZoomIn, _miZoomOut, _miZoomReset;
+        private ToolStripMenuItem _miWordWrap, _miOverview, _miSyncScroll, _miFont, _miZoomIn, _miZoomOut, _miZoomReset;
         private readonly Dictionary<string, ToolStripMenuItem> _miThemes = new Dictionary<string, ToolStripMenuItem>();
         private ToolStripMenuItem _miRecompare, _miPrevDiff, _miNextDiff, _miSwap, _miIgnoreWs, _miResetSplit, _miCompareSettings;
         private ToolStripMenuItem _miNovelIndentAdd, _miNovelIndentRemove, _miNovelBlankAdd, _miNovelBlankRemove;
@@ -167,6 +167,7 @@ namespace Nootepad
             _toolbar.Add("swap", ToolIcon.Swap, "交换左右文件");
             _toolbar.AddSeparator();
             _toolbar.Add("wrap", ToolIcon.Wrap, "自动换行");
+            _toolbar.Add("syncscroll", ToolIcon.SyncScroll, "同步滚动（对比时左右联动）");
             _toolbar.Add("theme", ToolIcon.Theme, "切换主题：明亮 / 护眼 / 深色");
             _toolbar.Add("font", ToolIcon.Font, "选择字体与字号…");
             _toolbar.ItemClicked += OnToolbarItem;
@@ -284,6 +285,7 @@ namespace Nootepad
             var view = new ToolStripMenuItem("查看(&V)");
             _miWordWrap = Mi(view, "自动换行", (s, e) => ToggleWordWrap());
             _miOverview = Mi(view, "显示差异概览条", (s, e) => ToggleOverview());
+            _miSyncScroll = Mi(view, "同步滚动（双窗对比时左右联动）", (s, e) => ToggleSyncScroll());
             view.DropDownItems.Add(new ToolStripSeparator());
             _miFont = Mi(view, "字体…", (s, e) => ChooseFont());
             _miZoomIn = Mi(view, "增大字号", (s, e) => ZoomBy(1), Keys.None, "Ctrl++");
@@ -1030,6 +1032,8 @@ namespace Nootepad
 
             _miWordWrap.Checked = _cfg.WordWrap;
             _miOverview.Checked = _cfg.ShowOverview;
+            _miSyncScroll.Checked = _cfg.SyncScroll;
+            _miSyncScroll.Enabled = compare;
             _miFont.Enabled = true;
             _miZoomIn.Enabled = true; _miZoomOut.Enabled = true; _miZoomReset.Enabled = true;
             foreach (var kv in _miThemes) kv.Value.Checked = kv.Key == Theme.Current.Key;
@@ -1074,6 +1078,7 @@ namespace Nootepad
             _toolbar.SetState("nextdiff", hasDiff);
             _toolbar.SetState("swap", compare);
             _toolbar.SetState("wrap", true, _cfg.WordWrap);
+            _toolbar.SetState("syncscroll", compare, _cfg.SyncScroll);
             _toolbar.SetState("theme", true);
             _toolbar.SetState("font", true);
             _toolbar.SetState("new", true);
@@ -1105,6 +1110,7 @@ namespace Nootepad
                 case "nextdiff": NavigateDiff(1); break;
                 case "swap": SwapActive(); break;
                 case "wrap": ToggleWordWrap(); break;
+                case "syncscroll": ToggleSyncScroll(); break;
                 case "theme": CycleTheme(); break;
                 case "font": ChooseFont(); break;
             }
@@ -1229,6 +1235,9 @@ namespace Nootepad
                         v.Right.SelectRange(v.Right.LineStart(target), 0);
                         v.Right.ScrollFirstVisiblePhysicalRow(Math.Max(0, v.Right.PhysicalRowOfLogicalLine(target) - 4));
                         UpdateEditorContextMenuState();
+                        TopMost = true;
+                        BringToFront();
+                        Activate();
                         _shotKeepZOrder = true;
                         _editorMenu.Show(v.Right, new Point(Ui.Px(120), Ui.Px(150)));
                     }
@@ -1284,6 +1293,11 @@ namespace Nootepad
                         };
                         tm.Start();
                     }
+                }
+                else if (_shotAction == "wheeltest")
+                {
+                    var v = ActiveView;
+                    if (v != null && v.IsCompare && v.Right != null) RunWheelTest(v);
                 }
                 else if (_shotAction == "noveltoolssettings")
                 {
@@ -1362,6 +1376,95 @@ namespace Nootepad
             {
                 try { File.WriteAllText(_shotPath + ".action.err.txt", ex.ToString()); } catch { }
             }
+        }
+
+        /// <summary>自测用：发送真实的滚轮/键盘消息，确认用户操作路径也能触发同步滚动。</summary>
+        private void RunWheelTest(DocumentView v)
+        {
+            var sb = new StringBuilder();
+            int fails = 0;
+            var left = v.Left; var right = v.Right;
+            Action<int> pump = ms =>
+            {
+                var until = DateTime.UtcNow.AddMilliseconds(ms);
+                while (DateTime.UtcNow < until) { Application.DoEvents(); System.Threading.Thread.Sleep(5); }
+            };
+            Action<string, bool, string> rec = (name, ok, info) =>
+            {
+                if (!ok) fails++;
+                sb.AppendLine((ok ? "ok   " : "FAIL ") + name + " " + info);
+            };
+            Action<string, EditorPane, int, IntPtr> step = (name, src, msg, wparam) =>
+            {
+                int before = src.FirstVisibleLineNumber;
+                Native.SendMessage(src.Editor.Handle, msg, wparam, IntPtr.Zero);
+                pump(130);
+                string detail;
+                bool ok = CheckScrollAligned(v, src, out detail);
+                rec(name, ok, "moved=" + (src.FirstVisibleLineNumber - before) + " " + detail);
+            };
+            Action<string, EditorPane, int> wheel = (name, src, delta) =>
+            {
+                Point pt = src.Editor.PointToScreen(new Point(src.Editor.ClientSize.Width / 2, src.Editor.ClientSize.Height / 2));
+                Native.SetCursorPos(pt.X, pt.Y);
+                pump(60);
+                int before = src.FirstVisibleLineNumber;
+                Native.mouse_event(0x0800, 0, 0, delta, UIntPtr.Zero);
+                pump(160);
+                string detail;
+                bool ok = CheckScrollAligned(v, src, out detail);
+                rec(name, ok, "moved=" + (src.FirstVisibleLineNumber - before) + " " + detail);
+            };
+            _shotKeepZOrder = true;
+            TopMost = true;
+            Activate();
+            left.FocusEditor();
+            pump(100);
+            sb.AppendLine("focused=" + left.Editor.Focused + " active=" + (Form.ActiveForm == this));
+            if (!_cfg.SyncScroll) _miSyncScroll.PerformClick();
+            wheel("Wheel-L-Down", left, -120);
+            wheel("Wheel-L-Down2", left, -240);
+            wheel("Wheel-L-Up", left, 120);
+            step("Key-L-PgDn", left, 0x0100, (IntPtr)0x22);
+            step("Key-L-Down", left, 0x0100, (IntPtr)0x28);
+            step("VScroll-L-Down", left, Native.WM_VSCROLL, (IntPtr)1);
+            step("VScroll-L-PgDn", left, Native.WM_VSCROLL, (IntPtr)3);
+            step("Thumb-L-Down", left, Native.WM_VSCROLL, (IntPtr)((12 << 16) | 5));
+            right.FocusEditor();
+            pump(180);
+            {
+                string detail;
+                bool ok = CheckScrollAligned(v, right, out detail);
+                rec("Focus-R", ok, detail + " topL=" + left.FirstVisibleLineNumber + " topR=" + right.FirstVisibleLineNumber);
+            }
+            wheel("Wheel-R-Down", right, -120);
+            wheel("Wheel-R-Up", right, 120);
+            step("Key-R-PgUp", right, 0x0100, (IntPtr)0x21);
+            step("Thumb-R-Up", right, Native.WM_VSCROLL, (IntPtr)((4 << 16) | 5));
+            _miSyncScroll.PerformClick();
+            pump(80);
+            {
+                int l0 = left.FirstVisibleLineNumber, r0 = right.FirstVisibleLineNumber;
+                Native.SendMessage(left.Editor.Handle, Native.WM_VSCROLL, (IntPtr)1, IntPtr.Zero);
+                pump(150);
+                bool ok = !_cfg.SyncScroll && right.FirstVisibleLineNumber == r0 && left.FirstVisibleLineNumber != l0;
+                rec("SyncOff-L-independent", ok, "L " + l0 + "->" + left.FirstVisibleLineNumber + " R " + r0 + "->" + right.FirstVisibleLineNumber);
+                int r1 = right.FirstVisibleLineNumber;
+                Native.SendMessage(right.Editor.Handle, Native.WM_VSCROLL, (IntPtr)1, IntPtr.Zero);
+                pump(150);
+                ok = right.FirstVisibleLineNumber == r1 + 1;
+                rec("SyncOff-R-independent", ok, "R " + r1 + "->" + right.FirstVisibleLineNumber);
+            }
+            _miSyncScroll.PerformClick();
+            pump(180);
+            {
+                string detail;
+                bool ok = CheckScrollAligned(v, right, out detail) || CheckScrollAligned(v, left, out detail);
+                rec("SyncOn-realign", ok && _cfg.SyncScroll, detail);
+            }
+            sb.Insert(0, "wheeltest fails=" + fails + "\r\n");
+            try { if (!string.IsNullOrEmpty(_shotPath)) File.WriteAllText(_shotPath + ".wheeltest.txt", sb.ToString(), Encoding.UTF8); } catch { }
+            Diag.Log("wheeltest fails=" + fails);
         }
 
         /// <summary>仅用于截图自测：以非模态方式展示对话框，供定时截图捕获。</summary>
@@ -2391,6 +2494,17 @@ namespace Nootepad
             SetTransientMessage("差异概览条：" + (_cfg.ShowOverview ? "显示" : "隐藏"));
         }
 
+        private void ToggleSyncScroll()
+        {
+            var view = ActiveView;
+            if (view == null || !view.IsCompare) return;
+            _cfg.SyncScroll = !_cfg.SyncScroll;
+            _cfg.Save();
+            if (_cfg.SyncScroll) view.ResyncScrollNow();
+            UpdateStatusAndUi();
+            SetTransientMessage("同步滚动：" + (_cfg.SyncScroll ? "开（双窗对比时上下滚动左右联动）" : "关（两窗格各自独立滚动）"));
+        }
+
         private void ToggleIgnoreWhitespace()
         {
             _cfg.IgnoreWhitespace = !_cfg.IgnoreWhitespace;
@@ -2788,7 +2902,7 @@ namespace Nootepad
 
         private void ShowAbout()
         {
-            using (var dlg = new HelpDialog("关于 " + AppConfig.AppName, AppConfig.AppName, "版本 1.3.0 · 绿色单文件 · C# WinForms", false))
+            using (var dlg = new HelpDialog("关于 " + AppConfig.AppName, AppConfig.AppName, "版本 1.3.1 · 绿色单文件 · C# WinForms", false))
                 dlg.ShowDialog(this);
         }
 

@@ -2,7 +2,7 @@
 
 一款为小说作者、编辑与校对人员设计的 Windows 双窗 TXT 校对工具：**同时打开原稿与修订稿，自动对比并高亮每一处差异**，内置行首缩进、段落空行、章节序号、标点全半角等小说校对常用功能。绿色单文件，免安装、无额外依赖。
 
-![Nootepad 双窗对比界面](https://github.com/mengyvleihen/Nootepad/releases/download/v1.3.0/screenshot-compare.png)
+![Nootepad 双窗对比界面](https://github.com/mengyvleihen/Nootepad/releases/download/v1.3.1/screenshot-compare.png)
 
 > **关于名称**：程序名为 `Nootepad`（早期版本曾用名 `Nootepad--`、`双窗小说校对器`，配置会自动迁移）。它是独立实现的原创程序（C# / WinForms），**不是 `notepad--` 或 Notepad++ 的代码分支，与二者没有代码继承关系**。在“尽快打开大文件、按需渲染”这一目标上，它和 notepad--、EmEditor 等编辑器追求一致；本项目采用了自己的实现方案（详见下文“大文件快速打开”）。
 
@@ -11,7 +11,7 @@
 ### 双窗对比
 - 只打开一份 TXT 时只有一个编辑窗格；同时打开两份时自动左右并排并开始对比。
 - 行级差异高亮：**左侧绿色** = 仅左稿有，**右侧粉色** = 仅右稿有，**黄色** = 同位置内容被修改（并在行内标出字符级差异片段）；右侧另有差异概览条。
-- **始终同步滚动、上下逐行对齐**：对比模式下任一窗格上下滚动（滚轮、滚动条、键盘、翻页），另一侧都会按差异映射立即对齐到对应行；差异尚未算好时也按相对起点的偏移保持逐行对齐，算好后再自动校正，并支持自动换行时的“物理行 + 折行子行”对齐。
+- **同步滚动开关（默认开）与上下逐行对齐**：菜单“查看 → 同步滚动”或工具栏按钮可随时开关（保存在配置 `SyncScroll` 项）。开启时对比模式下任一窗格上下滚动（滚轮、滚动条、键盘、翻页、点击切换焦点），另一侧都会按差异映射立即对齐到对应行；差异尚未算好时也按相对起点的偏移保持逐行对齐，算好后再自动校正，并支持自动换行时的“物理行 + 折行子行”对齐。关闭后两窗格各自独立滚动，再次打开会立即对齐到当前活动窗格。
 - **光标处右键设置对比起始点**：在任一窗格把光标放到目标行，右键选择“设为左/右窗格对比起始点（第 N 行）”，该行之前的内容即不参与对比并自动重新对比；右键菜单还可“取消左/右窗格的对比起始点”。起点行会停在窗口上方约 1/4 处，左右两窗格的起点行始终处于同一水平高度（某一侧起点靠近文首时，两侧会一起贴近顶部），方便对照前后文。“对比设置”对话框里也可精确输入起始行。
 - **模糊度快捷栏**：双窗对比时，两窗格下方常驻一条模糊度滑块（0–100，越低越严格、越高越宽松），拖动即生效并自动重新对比。
 - **分隔条底部双按钮**：一键“同步两个窗口大小”（两窗格等宽）与“恢复默认两个窗口大小”；分隔条可拖动，双击可复位。
@@ -43,7 +43,7 @@
 
 ## 快速开始
 
-1. 直接下载可执行文件：[Nootepad.exe（v1.3.0）](https://github.com/mengyvleihen/Nootepad/releases/download/v1.3.0/Nootepad.exe)（也可在 [Releases](https://github.com/mengyvleihen/Nootepad/releases) 页面或 Actions 的构建产物中获取），或按下方步骤自行构建。
+1. 直接下载可执行文件：[Nootepad.exe（v1.3.1）](https://github.com/mengyvleihen/Nootepad/releases/download/v1.3.1/Nootepad.exe)（也可在 [Releases](https://github.com/mengyvleihen/Nootepad/releases) 页面或 Actions 的构建产物中获取），或按下方步骤自行构建。
 2. 双击运行 `Nootepad.exe`：
    - 首页点击“打开文件”只开一个窗格；点击“对比两份文件”同时选择两份 TXT 即进入双窗对比。
    - 也可以把一份或两份 TXT 直接拖到程序窗口，或拖到 exe 图标上。
@@ -54,7 +54,7 @@
 2. 在光标位置右键 → 点击“设为左窗格对比起始点（第 N 行）”或“设为右窗格对比起始点（第 N 行）”。
 3. 程序立即从新的起点重新对比；需要取消时，在同一窗格右键 → “取消左/右窗格的对比起始点（当前起点第 M 行）”。
 
-![右键设置对比起始点](https://github.com/mengyvleihen/Nootepad/releases/download/v1.3.0/screenshot-startmenu.png)
+![右键设置对比起始点](https://github.com/mengyvleihen/Nootepad/releases/download/v1.3.1/screenshot-startmenu.png)
 
 ## 构建
 

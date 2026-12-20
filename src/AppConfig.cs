@@ -26,6 +26,7 @@ namespace Nootepad
         public string FontName = "Microsoft YaHei UI";
         public float FontSize = 11f;
         public bool WordWrap = true;
+        public bool SyncScroll = true;
         public bool ShowOverview = true;
         public bool IgnoreWhitespace = false;
         public bool ShowLineNumbers = false;
@@ -70,6 +71,7 @@ namespace Nootepad
                 sb.AppendLine("FontName=" + (FontName ?? "").Replace("\r", "").Replace("\n", ""));
                 sb.AppendLine("FontSize=" + FontSize.ToString("0.##", CultureInfo.InvariantCulture));
                 sb.AppendLine("WordWrap=" + B(WordWrap));
+                sb.AppendLine("SyncScroll=" + B(SyncScroll));
                 sb.AppendLine("ShowOverview=" + B(ShowOverview));
                 sb.AppendLine("IgnoreWhitespace=" + B(IgnoreWhitespace));
                 sb.AppendLine("ShowLineNumbers=" + B(ShowLineNumbers));
@@ -165,6 +167,7 @@ namespace Nootepad
                         case "FontName": if (!string.IsNullOrWhiteSpace(val)) cfg.FontName = val; break;
                         case "FontSize": float fs; if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out fs)) cfg.FontSize = Math.Max(6f, Math.Min(48f, fs)); break;
                         case "WordWrap": cfg.WordWrap = ParseB(val); break;
+                        case "SyncScroll": cfg.SyncScroll = ParseB(val); break;
                         case "ShowOverview": cfg.ShowOverview = ParseB(val); break;
                         case "IgnoreWhitespace": cfg.IgnoreWhitespace = ParseB(val); break;
                         case "ShowLineNumbers": cfg.ShowLineNumbers = ParseB(val); break;

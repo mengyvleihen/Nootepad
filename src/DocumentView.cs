@@ -31,6 +31,9 @@ namespace Nootepad
         private bool _hoverSplit;
         private bool _syncingScroll;
         private EditorPane _syncAnchorPane; // 最近一次由用户滚动/编辑/设起点的窗格：差异重算完成后以它为基准重新对齐另一侧
+        private System.Windows.Forms.Timer _syncWatchTimer; // 轮询兜底：捕捉滚轮/拖动滚动条/焦点切换等任何来源的首可见行变化
+        private bool _watchBusy;
+        private int _watchLPhys = -1, _watchRPhys = -1, _watchLSub, _watchRSub;
         private int _leftStartLine;   // 对比起点（0 基，起点之前不参与对比）
         private int _rightStartLine;
 
@@ -77,6 +80,7 @@ namespace Nootepad
             if (_right != null) _right.SetCompareStartLine(_rightStartLine);
             UpdateCompareChrome();
             UpdateActiveVisuals();
+            if (_right != null) StartSyncWatch();
         }
 
         private void UpdateCompareChrome()
@@ -211,6 +215,7 @@ namespace Nootepad
             {
                 SyncScrollFrom(_syncAnchorPane);
             }
+            UpdateScrollWatch();
             _main.OnDiffApplied(this);
             Diag.Log("OnDiffApplied end");
         }
@@ -268,6 +273,7 @@ namespace Nootepad
             if (lead < 0) lead = 0;
             _left.AlignLineToLead(_leftStartLine, lead);
             _right.AlignLineToLead(_rightStartLine, lead);
+            UpdateScrollWatch();
         }
 
         /// <summary>只调整某一个窗格的对比起始行（在光标所在行右键“设为对比起始点”时调用）。</summary>
@@ -318,6 +324,7 @@ namespace Nootepad
             UpdateActiveVisuals();
             _left.UpdateOverviewVisibility();
             pane.UpdateOverviewVisibility();
+            StartSyncWatch();
             BeginInvoke((Action)(() => { if (!_disposed && _right == pane) pane.FocusEditor(); }));
             _main.OnViewStructureChanged(this);
             ScheduleDiff(true);
@@ -335,6 +342,7 @@ namespace Nootepad
             _currentHunk = -1;
             _syncingScroll = false;
             _syncAnchorPane = null;
+            StopSyncWatch();
             _leftStartLine = 0;
             _rightStartLine = 0;
             Controls.Remove(pane);
@@ -366,6 +374,7 @@ namespace Nootepad
             _left.SetCompareStartLine(_leftStartLine);
             _right.SetCompareStartLine(_rightStartLine);
             AlignCompareStarts();
+            UpdateScrollWatch();
             UpdateCompareChrome();
             _left.UpdateOverviewVisibility();
             _right.UpdateOverviewVisibility();
@@ -398,15 +407,97 @@ namespace Nootepad
         {
             if (_disposed || !IsCompare || _syncingScroll) return;
             if (pane == null || !ContainsPane(pane)) return;
+            if (!_main.Config.SyncScroll) { UpdateScrollWatch(); return; }
             _syncAnchorPane = pane;
             SyncScrollFrom(pane);
             if (Diag.Enabled) Diag.Log("scrollsync from " + (pane == _left ? "L" : "R") + " top=" + pane.FirstVisibleLineNumber + " sub=" + pane.TopSubRow);
+        }
+
+        /// <summary>重新开启“同步滚动”或需要立即校正时：以当前活动窗格为基准对齐另一侧。</summary>
+        public void ResyncScrollNow()
+        {
+            if (_disposed || !IsCompare || _right == null) return;
+            if (!_main.Config.SyncScroll) { UpdateScrollWatch(); return; }
+            EditorPane anchor = _active ?? _syncAnchorPane ?? _left;
+            if (anchor == null || !ContainsPane(anchor)) anchor = _left;
+            _syncAnchorPane = anchor;
+            SyncScrollFrom(anchor);
+            UpdateScrollWatch();
+        }
+
+        private void StartSyncWatch()
+        {
+            if (_syncWatchTimer == null)
+            {
+                _syncWatchTimer = new System.Windows.Forms.Timer { Interval = 45 };
+                _syncWatchTimer.Tick += (s, e) => OnSyncWatchTick();
+                _syncWatchTimer.Start();
+            }
+            UpdateScrollWatch();
+        }
+
+        private void StopSyncWatch()
+        {
+            if (_syncWatchTimer != null)
+            {
+                try { _syncWatchTimer.Stop(); _syncWatchTimer.Dispose(); } catch { }
+                _syncWatchTimer = null;
+            }
+            _watchLPhys = _watchRPhys = -1;
+        }
+
+        /// <summary>记录两侧当前首可见位置（物理行 + 折行子行）。</summary>
+        private void UpdateScrollWatch()
+        {
+            if (_right == null || _left == null || _left.IsDisposed || _right.IsDisposed)
+            {
+                _watchLPhys = _watchRPhys = -1;
+                return;
+            }
+            _watchLPhys = _left.FirstVisiblePhysicalRow;
+            _watchLSub = _left.TopSubRow;
+            _watchRPhys = _right.FirstVisiblePhysicalRow;
+            _watchRSub = _right.TopSubRow;
+        }
+
+        /// <summary>
+        /// 轮询兜底：无论首可见行变化来自滚轮、滚动条拖动、键盘、鼠标选择、焦点切换还是控件自身的自动滚动，
+        /// 只要发现某一侧变化而另一侧未动，就立即把另一侧对齐过去，保证“上下滚动左右始终对齐”。
+        /// </summary>
+        private void OnSyncWatchTick()
+        {
+            if (_disposed || !IsCompare || _right == null || _left == null || _watchBusy) return;
+            if (!_main.Config.SyncScroll || _syncingScroll) { UpdateScrollWatch(); return; }
+            if (_left.IsDisposed || _right.IsDisposed) return;
+            if (_left.IsBusy || _right.IsBusy) { UpdateScrollWatch(); return; }
+            if (_watchLPhys < 0 || _watchRPhys < 0) { UpdateScrollWatch(); return; }
+            int lp = _left.FirstVisiblePhysicalRow, ls = _left.TopSubRow;
+            int rp = _right.FirstVisiblePhysicalRow, rs = _right.TopSubRow;
+            bool lchg = lp != _watchLPhys || ls != _watchLSub;
+            bool rchg = rp != _watchRPhys || rs != _watchRSub;
+            if (!lchg && !rchg) return;
+            _watchBusy = true;
+            try
+            {
+                EditorPane anchor = lchg && !rchg ? _left : (rchg && !lchg ? _right : (_syncAnchorPane ?? _active));
+                if (anchor == null || !ContainsPane(anchor)) anchor = _left;
+                _syncAnchorPane = anchor;
+                if (Diag.Enabled) Diag.Log("watch L=" + lp + " R=" + rp + " lchg=" + lchg + " rchg=" + rchg + " anchor=" + (anchor == _left ? "L" : "R"));
+                SyncScrollFrom(anchor);
+            }
+            catch { }
+            finally
+            {
+                _watchBusy = false;
+                UpdateScrollWatch();
+            }
         }
 
         /// <summary>以 source 窗格首可见位置为基准，滚动另一窗格到映射后的对应位置。</summary>
         private void SyncScrollFrom(EditorPane source)
         {
             if (_disposed || !IsCompare || source == null) return;
+            if (!_main.Config.SyncScroll) { UpdateScrollWatch(); return; }
             EditorPane other = source == _left ? _right : _left;
             if (other == null || other.IsDisposed) return;
             int srcCount = source.LineCount, dstCount = other.LineCount;
@@ -432,7 +523,8 @@ namespace Nootepad
             int sub = Math.Max(0, Math.Min(subRow, rows - 1));
             _syncingScroll = true;
             try { other.ScrollFirstVisiblePhysicalRow(targetPhys + sub); }
-            finally { _syncingScroll = false; }
+            finally { _syncingScroll = false; UpdateScrollWatch(); }
+            if (Diag.Enabled) Diag.Log("sync " + (fromLeft ? "L->R" : "R->L") + " top=" + topLine + " target=" + targetLine + " tPhys=" + (targetPhys + sub) + " otherTop=" + other.FirstVisibleLineNumber);
         }
 
         internal bool IsSyncingScroll { get { return _syncingScroll; } }
@@ -477,7 +569,7 @@ namespace Nootepad
                 _left.ScrollToLine(lLine, true, true);
                 _right.ScrollToLine(rLine, true, true);
             }
-            finally { _syncingScroll = false; }
+            finally { _syncingScroll = false; UpdateScrollWatch(); }
             _main.OnHunkNavigated(this, index);
         }
 
@@ -697,6 +789,7 @@ namespace Nootepad
                 _disposed = true;
                 _diffGen++;
                 CancelCts();
+                StopSyncWatch();
             }
             base.Dispose(disposing);
         }

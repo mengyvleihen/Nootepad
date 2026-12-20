@@ -71,6 +71,9 @@ namespace Nootepad
         public static extern bool SetCursorPos(int x, int y);
 
         [DllImport("user32.dll")]
+        public static extern void mouse_event(uint dwFlags, int dx, int dy, int dwData, UIntPtr dwExtraInfo);
+
+        [DllImport("user32.dll")]
         public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
