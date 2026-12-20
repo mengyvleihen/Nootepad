@@ -30,6 +30,7 @@ namespace Nootepad
         private bool _draggingSplit;
         private bool _hoverSplit;
         private bool _syncingScroll;
+        private EditorPane _syncAnchorPane; // 最近一次由用户滚动/编辑/设起点的窗格：差异重算完成后以它为基准重新对齐另一侧
         private int _leftStartLine;   // 对比起点（0 基，起点之前不参与对比）
         private int _rightStartLine;
 
@@ -205,6 +206,11 @@ namespace Nootepad
             Diag.Log("SetDiff left end");
             if (_right != null) _right.SetDiff(res, false, -1);
             Diag.Log("SetDiff right end");
+            // 新差异映射就绪后，以最近交互的窗格为基准把另一侧滚到对应位置（对比期间滚动/改起点后重新对齐）
+            if (_syncAnchorPane != null && ContainsPane(_syncAnchorPane) && _right != null)
+            {
+                SyncScrollFrom(_syncAnchorPane);
+            }
             _main.OnDiffApplied(this);
             Diag.Log("OnDiffApplied end");
         }
@@ -214,7 +220,7 @@ namespace Nootepad
             if (_left != null) _left.SetDiff(null, true, -1);
         }
 
-        /// <summary>设置对比起始行（0 基）；起点之前的内容不参与对比。起点行会滚到窗口上方 1/4 处（滑钮位置），并立即重新对比。</summary>
+        /// <summary>设置对比起始行（0 基）；起点之前的内容不参与对比。起点行会滚到窗口上方约 1/4 处，并立即重新对比。</summary>
         public void SetCompareStart(int leftLine, int rightLine)
         {
             int lc = _left != null ? Math.Max(1, _left.LineCount) : 1;
@@ -231,29 +237,63 @@ namespace Nootepad
             _rightStartLine = rightLine;
             if (_left != null) _left.SetCompareStartLine(leftLine);
             if (_right != null) _right.SetCompareStartLine(rightLine);
-            if (IsCompare && !_disposed)
+            if (IsCompare && !_disposed && (lc2 || rc2))
             {
-                if (lc2) _left.AlignLineToKnob(leftLine, true);
-                if (rc2 && _right != null) _right.AlignLineToKnob(rightLine, true);
-                if (lc2 || rc2) ScheduleDiff(true);
+                // 两侧起点行摆到同一高度：优先上方 1/4 处；任一侧起点上方行数不足时两侧一起减小上留量，保证两窗格逐行对齐
+                AlignCompareStarts();
+                // 只改动了一侧：新差异算完后以被设置的一侧为基准再校正一次（对齐时通常已无需移动）
+                if (lc2 != rc2)
+                {
+                    _syncAnchorPane = lc2 ? _left : _right;
+                }
+                else
+                {
+                    _syncAnchorPane = _active;
+                }
+                ScheduleDiff(true);
             }
         }
 
-        /// <summary>只调整某一个窗格的对比起始行（左侧滑钮松手时调用）。</summary>
+        /// <summary>
+        /// 把左右窗格的对比起始行摆到同一水平高度（距顶部 lead 个物理行）：优先上方 1/4 处，
+        /// 但两侧上留量都不得超过各自起点上方的行数，因此当某一侧起点靠近文首时，两侧起点行会一起贴近顶部。
+        /// </summary>
+        private void AlignCompareStarts()
+        {
+            if (_left == null) return;
+            if (_right == null) { _left.AlignLineToQuarter(_leftStartLine); return; }
+            int lead = Math.Min(_left.QuarterLeadRows, _right.QuarterLeadRows);
+            lead = Math.Min(lead, _left.PhysicalRowOfLogicalLine(_leftStartLine));
+            lead = Math.Min(lead, _right.PhysicalRowOfLogicalLine(_rightStartLine));
+            if (lead < 0) lead = 0;
+            _left.AlignLineToLead(_leftStartLine, lead);
+            _right.AlignLineToLead(_rightStartLine, lead);
+        }
+
+        /// <summary>只调整某一个窗格的对比起始行（在光标所在行右键“设为对比起始点”时调用）。</summary>
         public void SetPaneCompareStart(EditorPane pane, int line)
         {
-            if (!IsCompare || pane == null) return;
+            if (!IsCompare || pane == null || !ContainsPane(pane)) return;
+            int clamp = Math.Max(0, Math.Min(Math.Max(0, pane.LineCount - 1), line));
             int ls = _leftStartLine, rs = _rightStartLine;
-            if (pane == _left) ls = line;
-            else if (pane == _right) rs = line;
-            else return;
+            if (pane == _left) ls = clamp;
+            else rs = clamp;
             bool changed = ls != _leftStartLine || rs != _rightStartLine;
-            SetCompareStart(ls, rs);
+            _syncAnchorPane = pane;
             if (changed)
             {
+                SetCompareStart(ls, rs);
+                _syncAnchorPane = pane;
                 string side = pane == _left ? "左窗格" : "右窗格";
-                _main.SetTransientMessage("对比起始点已更新：" + side + " 第 " + (Math.Max(0, line) + 1) + " 行（左第 " + (_leftStartLine + 1) +
-                    " 行 / 右第 " + (_rightStartLine + 1) + " 行），正在重新对比…", 4000);
+                string msg = clamp > 0
+                    ? "已设置对比起始点：" + side + " 第 " + (clamp + 1) + " 行（左第 " + (_leftStartLine + 1) + " 行 / 右第 " + (_rightStartLine + 1) + " 行），正在重新对比…"
+                    : "已恢复" + side + "从第 1 行开始对比（左第 " + (_leftStartLine + 1) + " 行 / 右第 " + (_rightStartLine + 1) + " 行），正在重新对比…";
+                _main.SetTransientMessage(msg, 4000);
+            }
+            else
+            {
+                // 起点未变化也重新对齐一下，保证两侧仍在同一位置
+                SyncScrollFrom(pane);
             }
         }
 
@@ -271,6 +311,7 @@ namespace Nootepad
             _right = pane;
             Controls.Add(pane);
             _active = pane;
+            _syncAnchorPane = null;
             pane.SetCompareStartLine(_rightStartLine);
             _left.SetCompareStartLine(_leftStartLine);
             UpdateCompareChrome();
@@ -293,6 +334,7 @@ namespace Nootepad
             _diff = null;
             _currentHunk = -1;
             _syncingScroll = false;
+            _syncAnchorPane = null;
             _leftStartLine = 0;
             _rightStartLine = 0;
             Controls.Remove(pane);
@@ -315,6 +357,7 @@ namespace Nootepad
             CancelCts();
             _diffPending = false;
             _syncingScroll = false;
+            _syncAnchorPane = null;
             EditorPane t = _left; _left = _right; _right = t;
             int ts = _leftStartLine; _leftStartLine = _rightStartLine; _rightStartLine = ts;
             _splitRatio = DefaultSplitRatio;
@@ -322,8 +365,7 @@ namespace Nootepad
             _currentHunk = -1;
             _left.SetCompareStartLine(_leftStartLine);
             _right.SetCompareStartLine(_rightStartLine);
-            if (_leftStartLine > 0) _left.AlignLineToKnob(_leftStartLine, false);
-            if (_rightStartLine > 0) _right.AlignLineToKnob(_rightStartLine, false);
+            AlignCompareStarts();
             UpdateCompareChrome();
             _left.UpdateOverviewVisibility();
             _right.UpdateOverviewVisibility();
@@ -340,22 +382,56 @@ namespace Nootepad
             if (_disposed) return;
             if (IsCompare)
             {
-                // 文本变化后旧的映射不再可靠，暂停同步滚动直到新差异计算完成
+                // 文本变化后以正在编辑的窗格为对齐基准；旧映射在差异重算完成前作为近似映射继续用于同步滚动
+                _syncAnchorPane = pane;
                 ScheduleDiff(false);
             }
             _main.OnPaneTextChanged(this, pane);
         }
 
+        /// <summary>
+        /// 用户上下滚动/页内跳转后触发：对比模式下始终把另一侧滚到对应位置（左右始终对齐）。
+        /// 对齐以“物理行 + 换行内子行”为单位：起点之后按差异映射（自动换行时也能逐行吻合），起点之前按相对起点的偏移同步。
+        /// 差异尚未算好（或仍是旧起点）时先按相对起点的偏移同步，差异就绪后再校正。
+        /// </summary>
         internal void OnPaneScrolled(EditorPane pane)
         {
             if (_disposed || !IsCompare || _syncingScroll) return;
-            if (!_main.Config.SyncScroll || _diffPending || _diff == null) return;
-            EditorPane other = pane == _left ? _right : _left;
+            if (pane == null || !ContainsPane(pane)) return;
+            _syncAnchorPane = pane;
+            SyncScrollFrom(pane);
+            if (Diag.Enabled) Diag.Log("scrollsync from " + (pane == _left ? "L" : "R") + " top=" + pane.FirstVisibleLineNumber + " sub=" + pane.TopSubRow);
+        }
+
+        /// <summary>以 source 窗格首可见位置为基准，滚动另一窗格到映射后的对应位置。</summary>
+        private void SyncScrollFrom(EditorPane source)
+        {
+            if (_disposed || !IsCompare || source == null) return;
+            EditorPane other = source == _left ? _right : _left;
             if (other == null || other.IsDisposed) return;
-            int top = pane.FirstVisibleLineNumber;
-            int target = pane == _left ? _diff.MapLeftToRight(top, true) : _diff.MapRightToLeft(top, true);
+            int srcCount = source.LineCount, dstCount = other.LineCount;
+            if (srcCount <= 0 || dstCount <= 0) return;
+            int topLine = source.FirstVisibleLineNumber;
+            int subRow = source.TopSubRow;
+            bool fromLeft = source == _left;
+            int srcStart = fromLeft ? _leftStartLine : _rightStartLine;
+            int dstStart = fromLeft ? _rightStartLine : _leftStartLine;
+            DiffResult d = _diff;
+            bool useDiff = d != null && d.LeftLineCount == _left.LineCount && d.RightLineCount == (_right != null ? _right.LineCount : 0)
+                && d.StartLeftLine == _leftStartLine && d.StartRightLine == _rightStartLine;
+            int targetLine;
+            if (useDiff && topLine >= srcStart)
+                targetLine = fromLeft ? d.MapLeftToRight(topLine, true) : d.MapRightToLeft(topLine, true);
+            else
+                // 起点之前（不参与对比的前缀）或差异尚未就绪：保持与起点相同的相对偏移，两侧画面始终逐行对齐
+                targetLine = dstStart + (topLine - srcStart);
+            if (targetLine < 0) targetLine = 0;
+            if (targetLine > dstCount - 1) targetLine = dstCount - 1;
+            int targetPhys = other.PhysicalRowOfLogicalLine(targetLine);
+            int rows = other.PhysicalRowsOfLogicalLine(targetLine);
+            int sub = Math.Max(0, Math.Min(subRow, rows - 1));
             _syncingScroll = true;
-            try { other.ScrollTopToLine(target); }
+            try { other.ScrollFirstVisiblePhysicalRow(targetPhys + sub); }
             finally { _syncingScroll = false; }
         }
 
@@ -394,6 +470,7 @@ namespace Nootepad
             if (_right != null) _right.SetCurrentHunk(index);
             int lLine = h.LeftCount > 0 ? h.LeftStart : Math.Min(h.LeftStart, _left.LineCount - 1);
             int rLine = h.RightCount > 0 ? h.RightStart : Math.Min(h.RightStart, _right.LineCount - 1);
+            _syncAnchorPane = null;
             _syncingScroll = true;
             try
             {

@@ -153,10 +153,11 @@ namespace Nootepad
                 Append(rtb, "· 编辑器右侧的细长概览条按行位置显示所有差异，点击色条即可跳转。", false, p.TextPrimary);
                 Append(rtb, "");
                 Append(rtb, "对比设置：起始点与模糊度", true, p.Accent);
-                Append(rtb, "· 菜单“对比 → 对比设置（起点与模糊度）…”：可指定左右窗格各自的对比起始行，起点之前的内容不参与对比（仍保留在文件中）；点击“取左/右窗格光标行”即可把当前光标所在行设为起点。", false, p.TextPrimary);
+                Append(rtb, "· 菜单“对比 → 对比设置（起点与模糊度）…”：可指定左右窗格各自的对比起始行，起点之前的内容不参与对比（仍保留在文件中）；点击“取左/右窗格光标行”即可把当前光标所在行设为起点。也可以在任一窗格的光标所在行点右键，直接选“设为左/右窗格对比起始点”。", false, p.TextPrimary);
                 Append(rtb, "· 对比模糊度 0–100：越低匹配越严格，只有较相似的行才判为“修改”，其余显示为“仅左 / 仅右”；越高越宽松，更多差异行会被配对成“修改”并逐字标出。默认 50。", false, p.TextPrimary);
                 Append(rtb, "· 模糊度会保存在配置文件中，起始行按标签页生效；交换左右文件时起始行也随之交换。", false, p.TextPrimary);
-                Append(rtb, "· 窗格左侧滑钮：两个窗格左侧各有一个蓝色滑钮，始终停在窗口上方 1/4 高度处。按住滑钮上下拖动时，文本与光标随之移动；松开后滑钮所在行即成为该窗格的对比起始行，并停在上方 1/4 处，方便对照起点前后的内容。双击滑钮可复位到第 1 行。", false, p.TextPrimary);
+                Append(rtb, "· 右键设置对比起始点：在任一窗格中把光标移到想要开始对比的行，点右键 → “设为左/右窗格对比起始点”。该行即成为该窗格的起始行并自动停在窗口上方约 1/4 处，方便对照起点前后的内容；右键菜单里的“取消…对比起始点”可恢复从第 1 行对比。左右两侧可分别设置不同的起始行。", false, p.TextPrimary);
+                Append(rtb, "· 上下滚动时左右始终对齐：对比模式下无论在哪个窗格滚动（滚轮、滚动条、翻页键、方向键），另一侧都会同步滚到对应位置；编辑后或刚设置起始点时也会在重新对比完成后自动校正对齐。", false, p.TextPrimary);
                 Append(rtb, "· 底部模糊度快捷栏：双窗对比时，两窗格下方会多出一栏“模糊度”；拖动滑块（或点选后按方向键）即可实时调整模糊度并自动重新对比，其数值与含义和“对比设置”对话框、配置文件保持同步。", false, p.TextPrimary);
                 Append(rtb, "· 分栏大小：拖动两窗格中间的分隔条可自由调整左右宽度（双击分隔条恢复默认）；分隔条最下方有两个小按钮——上方“同步两个窗口大小”让左右窗格等宽，下方“恢复默认两个窗口大小”恢复默认的左右各半。", false, p.TextPrimary);
                 Append(rtb, "");
@@ -196,21 +197,22 @@ namespace Nootepad
                 Append(rtb, "· 通过“工具 → 编码 / 换行符”可更改保存时使用的编码与换行符，保存后生效；原文件的编码和换行风格默认保持不变。", false, p.TextPrimary);
                 Append(rtb, "");
                 Append(rtb, "配置文件", true, p.Accent);
-                Append(rtb, "· 所有设置（窗口位置、字体、字号、主题、自动换行、同步滚动等）保存在程序同目录的“Nootepad--_配置.txt”中，可随程序一起拷贝。", false, p.TextPrimary);
+                Append(rtb, "· 所有设置（窗口位置、字体、字号、主题、自动换行、差异概览条等）保存在程序同目录的“" + AppConfig.ConfigFileName + "”中，可随程序一起拷贝。", false, p.TextPrimary);
             }
             else
             {
-                Append(rtb, AppConfig.AppName + "  v1.2.0", true, p.TextPrimary);
+                Append(rtb, AppConfig.AppName + "  v1.3.0", true, p.TextPrimary);
                 Append(rtb, "");
                 Append(rtb, "一款为小说作者、编辑与校对人员设计的 Windows 文本校对工具。", false, p.TextPrimary);
                 Append(rtb, "");
                 Append(rtb, "· 只打开一份 TXT 时只有一个编辑窗格；同时打开两份时自动左右并排并对比。", false, p.TextPrimary);
                 Append(rtb, "· 自动识别中英文常见编码与换行风格，支持查找替换、撤销重做、打印、拖放打开、最近文件（可右键移除）等完整编辑功能。", false, p.TextPrimary);
                 Append(rtb, "· 内置小说校对工具：行首缩进、段落空行、章节序号汉字/数字互转（规则可自定义）、标点全半角转换；双窗对比时可选择同时应用到左右两个文件。", false, p.TextPrimary);
-                Append(rtb, "· 对比辅助：手动设置对比起始点与模糊度（0–100）；窗格左侧的起始点滑钮始终停在窗口上方 1/4 处；两窗格下方提供模糊度快捷调节栏；分隔条底部可一键同步两个窗口大小或恢复默认大小。", false, p.TextPrimary);
+                Append(rtb, "· 对比辅助：在光标所在行点右键即可设为左/右窗格的对比起始点（起点行停在窗口上方约 1/4 处，可随时取消恢复从头对比）；模糊度 0–100 可调；两窗格下方提供模糊度快捷调节栏；上下滚动时左右两侧始终自动对齐。", false, p.TextPrimary);
+                Append(rtb, "· 分隔条底部提供一键同步两个窗口大小或恢复默认大小的按钮。", false, p.TextPrimary);
                 Append(rtb, "· 针对超长文本优化：打开 3–5 MB 以上的大 TXT 不再卡顿，切换字号、自动换行同样快速完成。", false, p.TextPrimary);
                 Append(rtb, "· 绿色单文件，基于 C# / .NET Framework 4.8（Windows 10/11 系统自带），无需安装 Python 或其他运行库。", false, p.TextPrimary);
-                Append(rtb, "· 配置保存在程序同目录的“Nootepad--_配置.txt”。", false, p.TextPrimary);
+                Append(rtb, "· 配置保存在程序同目录的“" + AppConfig.ConfigFileName + "”。", false, p.TextPrimary);
                 Append(rtb, "");
                 Append(rtb, "提示：按 F1 可查看完整使用说明与快捷键。", false, p.TextSecondary);
             }

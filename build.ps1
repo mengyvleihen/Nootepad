@@ -1,4 +1,4 @@
-# Nootepad-- 一键构建脚本（Windows / PowerShell）
+# Nootepad 一键构建脚本（Windows / PowerShell）
 # 用法：powershell -ExecutionPolicy Bypass -File .\build.ps1
 $ErrorActionPreference = 'Stop'
 
@@ -19,8 +19,8 @@ if (-not $dotnetCmd) {
     throw '未找到 dotnet 命令。请先安装 .NET SDK 8 或更高版本：https://dotnet.microsoft.com/download'
 }
 
-& $dotnetCmd.Source build (Join-Path $src 'Nootepad--.csproj') -c Release --nologo
+& $dotnetCmd.Source build (Join-Path $src 'Nootepad.csproj') -c Release --nologo
 if ($LASTEXITCODE -ne 0) { throw "编译失败（exit $LASTEXITCODE）" }
 
-$out = Join-Path $src 'bin\Release\net48\Nootepad--.exe'
+$out = Join-Path $src 'bin\Release\net48\Nootepad.exe'
 Write-Host "构建完成：$out"

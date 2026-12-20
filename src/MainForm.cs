@@ -49,7 +49,7 @@ namespace Nootepad
         // 菜单项
         private ToolStripMenuItem _miNew, _miOpen, _miOpenCompare, _miSave, _miSaveAs, _miSaveAll, _miReload, _miPrint, _miRecentRoot, _miExit;
         private ToolStripMenuItem _miUndo, _miRedo, _miCut, _miCopy, _miPaste, _miDelete, _miSelectAll, _miFind, _miReplace, _miFindNext, _miFindPrev, _miGoTo;
-        private ToolStripMenuItem _miWordWrap, _miOverview, _miSyncScroll, _miFont, _miZoomIn, _miZoomOut, _miZoomReset;
+        private ToolStripMenuItem _miWordWrap, _miOverview, _miFont, _miZoomIn, _miZoomOut, _miZoomReset;
         private readonly Dictionary<string, ToolStripMenuItem> _miThemes = new Dictionary<string, ToolStripMenuItem>();
         private ToolStripMenuItem _miRecompare, _miPrevDiff, _miNextDiff, _miSwap, _miIgnoreWs, _miResetSplit, _miCompareSettings;
         private ToolStripMenuItem _miNovelIndentAdd, _miNovelIndentRemove, _miNovelBlankAdd, _miNovelBlankRemove;
@@ -64,6 +64,8 @@ namespace Nootepad
         private ToolStripMenuItem _miNextTab, _miPrevTab, _miSwitchPane, _miClosePane;
         // 右键菜单项
         private ToolStripMenuItem _cmUndo, _cmRedo, _cmCut, _cmCopy, _cmPaste, _cmDelete, _cmSelectAll, _cmFind, _cmGoTo, _cmCompareWith, _cmClosePane;
+        private ToolStripSeparator _cmStartSep;
+        private ToolStripMenuItem _cmSetStart, _cmResetStart;
 
         // 异步打开：后台线程读盘/解码/建行索引，界面线程只负责把文本装进编辑控件
         private int _openBusy;
@@ -165,7 +167,6 @@ namespace Nootepad
             _toolbar.Add("swap", ToolIcon.Swap, "交换左右文件");
             _toolbar.AddSeparator();
             _toolbar.Add("wrap", ToolIcon.Wrap, "自动换行");
-            _toolbar.Add("syncscroll", ToolIcon.SyncScroll, "同步滚动（对比时左右联动）");
             _toolbar.Add("theme", ToolIcon.Theme, "切换主题：明亮 / 护眼 / 深色");
             _toolbar.Add("font", ToolIcon.Font, "选择字体与字号…");
             _toolbar.ItemClicked += OnToolbarItem;
@@ -283,7 +284,6 @@ namespace Nootepad
             var view = new ToolStripMenuItem("查看(&V)");
             _miWordWrap = Mi(view, "自动换行", (s, e) => ToggleWordWrap());
             _miOverview = Mi(view, "显示差异概览条", (s, e) => ToggleOverview());
-            _miSyncScroll = Mi(view, "同步滚动", (s, e) => ToggleSyncScroll());
             view.DropDownItems.Add(new ToolStripSeparator());
             _miFont = Mi(view, "字体…", (s, e) => ChooseFont());
             _miZoomIn = Mi(view, "增大字号", (s, e) => ZoomBy(1), Keys.None, "Ctrl++");
@@ -438,22 +438,71 @@ namespace Nootepad
             _editorMenu.Items.Add(new ToolStripSeparator());
             _cmCompareWith = Cm(_editorMenu, "与当前文件对比（打开对比文件）…", OpenSecondFileDialog, "Ctrl+Shift+O");
             _cmClosePane = Cm(_editorMenu, "关闭当前窗格", () => { var p = ActivePane; if (p != null) ClosePaneRequested(p); });
+            _cmStartSep = new ToolStripSeparator();
+            _editorMenu.Items.Add(_cmStartSep);
+            _cmSetStart = Cm(_editorMenu, "设为对比起始点（当前行）", SetCompareStartFromCaret);
+            _cmResetStart = Cm(_editorMenu, "取消对比起始点（恢复从第 1 行对比）", ResetCompareStartFromCaret);
             _editorMenu.Opening += (s, e) =>
             {
-                var pane = ActivePane;
-                bool has = pane != null;
-                var rtb = has ? pane.Editor : null;
-                _cmUndo.Enabled = has && rtb.CanUndo;
-                _cmRedo.Enabled = has && rtb.CanRedo;
-                bool sel = has && rtb.SelectionLength > 0;
-                _cmCut.Enabled = sel; _cmCopy.Enabled = sel; _cmDelete.Enabled = sel;
-                _cmPaste.Enabled = has && ClipboardHasText();
-                _cmSelectAll.Enabled = has;
-                _cmFind.Enabled = has; _cmGoTo.Enabled = has;
-                _cmCompareWith.Visible = has && ActiveView != null && !ActiveView.IsCompare;
-                _cmClosePane.Enabled = has;
+                UpdateEditorContextMenuState();
                 ApplyDropDownTheme(_editorMenu);
             };
+        }
+
+        /// <summary>刷新编辑器右键菜单状态（按当前活动窗格与光标行动态显示“对比起始点”项）。</summary>
+        private void UpdateEditorContextMenuState()
+        {
+            if (_editorMenu == null) return;
+            var pane = ActivePane;
+            var view = ActiveView;
+            bool has = pane != null;
+            var rtb = has ? pane.Editor : null;
+            _cmUndo.Enabled = has && rtb.CanUndo;
+            _cmRedo.Enabled = has && rtb.CanRedo;
+            bool sel = has && rtb.SelectionLength > 0;
+            _cmCut.Enabled = sel; _cmCopy.Enabled = sel; _cmDelete.Enabled = sel;
+            _cmPaste.Enabled = has && ClipboardHasText();
+            _cmSelectAll.Enabled = has;
+            _cmFind.Enabled = has; _cmGoTo.Enabled = has;
+            _cmCompareWith.Visible = has && view != null && !view.IsCompare;
+            _cmClosePane.Enabled = has;
+            bool cmp = has && view != null && view.IsCompare;
+            _cmStartSep.Visible = cmp;
+            _cmSetStart.Visible = cmp;
+            _cmResetStart.Visible = cmp;
+            if (cmp)
+            {
+                int line, col;
+                pane.GetCaretLineCol(out line, out col);
+                bool isLeft = pane == view.Left;
+                int cur = isLeft ? view.LeftStartLine : view.RightStartLine;
+                _cmSetStart.Text = "设为" + (isLeft ? "左" : "右") + "窗格对比起始点（第 " + (line + 1) + " 行）";
+                _cmSetStart.Enabled = true;
+                _cmResetStart.Text = "取消" + (isLeft ? "左" : "右") + "窗格的对比起始点（当前起点第 " + (cur + 1) + " 行）";
+                _cmResetStart.Enabled = cur > 0;
+            }
+        }
+
+        /// <summary>右键菜单：把光标所在行设为当前窗格的对比起始行（双窗对比时对左/右窗格分别生效）。</summary>
+        private void SetCompareStartFromCaret()
+        {
+            var view = ActiveView;
+            var pane = ActivePane;
+            if (view == null || pane == null || !view.IsCompare) return;
+            int line, col;
+            pane.GetCaretLineCol(out line, out col);
+            view.SetPaneCompareStart(pane, line);
+            UpdateStatusAndUi();
+        }
+
+        /// <summary>右键菜单：取消当前窗格的对比起始点，恢复从第 1 行开始对比。</summary>
+        private void ResetCompareStartFromCaret()
+        {
+            var view = ActiveView;
+            var pane = ActivePane;
+            if (view == null || pane == null || !view.IsCompare) return;
+            view.SetPaneCompareStart(pane, 0);
+            UpdateStatusAndUi();
         }
 
         // ==================================================================
@@ -981,7 +1030,6 @@ namespace Nootepad
 
             _miWordWrap.Checked = _cfg.WordWrap;
             _miOverview.Checked = _cfg.ShowOverview;
-            _miSyncScroll.Checked = _cfg.SyncScroll; _miSyncScroll.Enabled = compare;
             _miFont.Enabled = true;
             _miZoomIn.Enabled = true; _miZoomOut.Enabled = true; _miZoomReset.Enabled = true;
             foreach (var kv in _miThemes) kv.Value.Checked = kv.Key == Theme.Current.Key;
@@ -1026,7 +1074,6 @@ namespace Nootepad
             _toolbar.SetState("nextdiff", hasDiff);
             _toolbar.SetState("swap", compare);
             _toolbar.SetState("wrap", true, _cfg.WordWrap);
-            _toolbar.SetState("syncscroll", compare, _cfg.SyncScroll);
             _toolbar.SetState("theme", true);
             _toolbar.SetState("font", true);
             _toolbar.SetState("new", true);
@@ -1058,7 +1105,6 @@ namespace Nootepad
                 case "nextdiff": NavigateDiff(1); break;
                 case "swap": SwapActive(); break;
                 case "wrap": ToggleWordWrap(); break;
-                case "syncscroll": ToggleSyncScroll(); break;
                 case "theme": CycleTheme(); break;
                 case "font": ChooseFont(); break;
             }
@@ -1171,15 +1217,73 @@ namespace Nootepad
                 {
                     ApplyNovelOp("添加行首缩进", true, t => NovelTools.AddIndent(t, _cfg.IndentText, _cfg.ChapterPattern, _cfg.IndentSkipChapter), true);
                 }
-                else if (_shotAction == "knob")
+                else if (_shotAction == "startmenu")
                 {
                     var v = ActiveView;
-                    if (v != null && v.IsCompare) v.Left.StartGutter.SimulateDrag(40);
+                    if (v != null && v.IsCompare && v.Right != null)
+                    {
+                        // 在右窗格第 20 行附近弹出真实右键菜单，验证“设为右窗格对比起始点”菜单项
+                        v.SetActivePane(v.Right);
+                        v.Right.FocusEditor();
+                        int target = Math.Min(19, v.Right.LineCount - 1);
+                        v.Right.SelectRange(v.Right.LineStart(target), 0);
+                        v.Right.ScrollFirstVisiblePhysicalRow(Math.Max(0, v.Right.PhysicalRowOfLogicalLine(target) - 4));
+                        UpdateEditorContextMenuState();
+                        _shotKeepZOrder = true;
+                        _editorMenu.Show(v.Right, new Point(Ui.Px(120), Ui.Px(150)));
+                    }
                 }
-                else if (_shotAction == "knobtop")
+                else if (_shotAction == "startleft" || _shotAction == "startright")
                 {
                     var v = ActiveView;
-                    if (v != null && v.IsCompare && v.Right != null) v.Right.StartGutter.SimulateDrag(25);
+                    if (v != null && v.IsCompare)
+                    {
+                        var pane = _shotAction == "startleft" ? v.Left : v.Right;
+                        v.SetActivePane(pane);
+                        pane.FocusEditor();
+                        int target = Math.Min(24, pane.LineCount - 1);
+                        pane.SelectRange(pane.LineStart(target), 0);
+                        UpdateEditorContextMenuState();
+                        if (_cmSetStart.Enabled) _cmSetStart.PerformClick();
+                    }
+                }
+                else if (_shotAction == "startreset")
+                {
+                    var v = ActiveView;
+                    if (v != null && v.IsCompare && v.Right != null)
+                    {
+                        // 先把右窗格设为第 25 行起点，再通过右键菜单“取消对比起始点”恢复
+                        v.SetActivePane(v.Right);
+                        int target = Math.Min(24, v.Right.LineCount - 1);
+                        v.Right.SelectRange(v.Right.LineStart(target), 0);
+                        UpdateEditorContextMenuState();
+                        if (_cmSetStart.Enabled) _cmSetStart.PerformClick();
+                        UpdateEditorContextMenuState();
+                        if (_cmResetStart.Enabled) _cmResetStart.PerformClick();
+                    }
+                }
+                else if (_shotAction == "scrolltest")
+                {
+                    var v = ActiveView;
+                    if (v != null && v.IsCompare && v.Right != null) RunScrollAlignmentTest(v);
+                }
+                else if (_shotAction == "startscrolltest")
+                {
+                    // 左右窗格分别设置不同的对比起始点，重新对比完成后再上下滚动，验证仍逐行对齐
+                    var v = ActiveView;
+                    if (v != null && v.IsCompare && v.Right != null)
+                    {
+                        v.SetPaneCompareStart(v.Left, Math.Min(11, v.Left.LineCount - 1));
+                        v.SetPaneCompareStart(v.Right, Math.Min(14, v.Right.LineCount - 1));
+                        var tm = new Timer { Interval = 800 };
+                        tm.Tick += (s, e) =>
+                        {
+                            tm.Stop();
+                            tm.Dispose();
+                            if (!v.IsDisposed && v.Right != null && !v.DiffPending) RunScrollAlignmentTest(v);
+                        };
+                        tm.Start();
+                    }
                 }
                 else if (_shotAction == "noveltoolssettings")
                 {
@@ -1272,6 +1376,65 @@ namespace Nootepad
                 Math.Max(0, Left + (Width - dlg.Width) / 2),
                 Math.Max(0, Top + (Height - dlg.Height) / 2));
             dlg.Show(this);
+        }
+
+        /// <summary>自测用：在左右窗格触发用户式上下滚动，验证另一侧始终对齐到对应行（结果写入 &lt;shot&gt;.scrolltest.txt）。</summary>
+        private void RunScrollAlignmentTest(DocumentView v)
+        {
+            var sb = new StringBuilder();
+            int steps = 0, fails = 0;
+            var left = v.Left;
+            var right = v.Right;
+            void RunPhase(string name, EditorPane src, int wParam, int times)
+            {
+                for (int i = 0; i < times; i++)
+                {
+                    int before = src.FirstVisiblePhysicalRow;
+                    Native.SendMessage(src.Editor.Handle, Native.WM_VSCROLL, (IntPtr)wParam, IntPtr.Zero);
+                    Application.DoEvents();
+                    steps++;
+                    int after = src.FirstVisiblePhysicalRow;
+                    string detail;
+                    bool ok = CheckScrollAligned(v, src, out detail);
+                    if (!ok) fails++;
+                    sb.AppendLine((ok ? "ok   " : "FAIL ") + name + " #" + (i + 1) + " moved=" + (after - before) + " " + detail);
+                }
+            }
+            RunPhase("L-Down", left, 1, 8);
+            RunPhase("R-Down", right, 1, 8);
+            RunPhase("L-Up", left, 0, 6);
+            RunPhase("R-Up", right, 0, 6);
+            RunPhase("L-PgDn", left, 3, 3);
+            RunPhase("R-PgDn", right, 3, 3);
+            RunPhase("L-PgUp", left, 2, 3);
+            string text = "scrolltest steps=" + steps + " fails=" + fails + "\r\n" + sb;
+            try { if (!string.IsNullOrEmpty(_shotPath)) File.WriteAllText(_shotPath + ".scrolltest.txt", text, Encoding.UTF8); } catch { }
+            Diag.Log("scrolltest steps=" + steps + " fails=" + fails);
+        }
+
+        private bool CheckScrollAligned(DocumentView v, EditorPane src, out string detail)
+        {
+            var other = src == v.Left ? v.Right : v.Left;
+            var d = v.Diff;
+            int st = src.FirstVisibleLineNumber, ot = other.FirstVisibleLineNumber;
+            if (d == null) { detail = "no diff st=" + st + " ot=" + ot; return false; }
+            bool fromLeft = src == v.Left;
+            int srcStart = fromLeft ? v.LeftStartLine : v.RightStartLine;
+            int dstStart = fromLeft ? v.RightStartLine : v.LeftStartLine;
+            int expect = st < srcStart
+                ? Math.Max(0, dstStart + (st - srcStart))
+                : (fromLeft ? d.MapLeftToRight(st, true) : d.MapRightToLeft(st, true));
+            int ws = src.FirstVisiblePhysicalRow, wo = other.FirstVisiblePhysicalRow;
+            bool ok = ot == expect;
+            if (!ok)
+            {
+                // 另一侧已滚到底：目标行无法再往上滚，允许夹在文末
+                int totalPhys = Native.GetLineCount(other.Editor.Handle);
+                int visRows = Math.Max(1, other.Editor.ClientSize.Height / Math.Max(1, other.Editor.Font.Height));
+                if (wo + visRows >= totalPhys) ok = true;
+            }
+            detail = "srcTop=" + st + "(phys " + ws + ") otherTop=" + ot + "(phys " + wo + ") expect=" + expect;
+            return ok;
         }
 
         private void TakeShot()
@@ -2228,14 +2391,6 @@ namespace Nootepad
             SetTransientMessage("差异概览条：" + (_cfg.ShowOverview ? "显示" : "隐藏"));
         }
 
-        private void ToggleSyncScroll()
-        {
-            _cfg.SyncScroll = !_cfg.SyncScroll;
-            _cfg.Save();
-            UpdateStatusAndUi();
-            SetTransientMessage("同步滚动：" + (_cfg.SyncScroll ? "开" : "关"));
-        }
-
         private void ToggleIgnoreWhitespace()
         {
             _cfg.IgnoreWhitespace = !_cfg.IgnoreWhitespace;
@@ -2633,7 +2788,7 @@ namespace Nootepad
 
         private void ShowAbout()
         {
-            using (var dlg = new HelpDialog("关于 " + AppConfig.AppName, AppConfig.AppName, "版本 1.2.0 · 绿色单文件 · C# WinForms", false))
+            using (var dlg = new HelpDialog("关于 " + AppConfig.AppName, AppConfig.AppName, "版本 1.3.0 · 绿色单文件 · C# WinForms", false))
                 dlg.ShowDialog(this);
         }
 

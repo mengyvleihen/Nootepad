@@ -12,6 +12,7 @@ namespace Nootepad
         public const int WM_HSCROLL = 0x0114;
         public const int WM_MOUSEWHEEL = 0x020A;
         public const int EM_GETFIRSTVISIBLELINE = 0x00CE;
+        public const int EM_GETLINECOUNT = 0x00BA;
         public const int EM_LINESCROLL = 0x00B6;
         public const int EM_LINEINDEX = 0x00BB;
         public const int EM_POSFROMCHAR = 0x00D6;
@@ -87,6 +88,11 @@ namespace Nootepad
         public static int GetFirstVisibleLine(IntPtr handle)
         {
             return (int)SendMessage(handle, EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
+        }
+
+        public static int GetLineCount(IntPtr handle)
+        {
+            return Math.Max(1, (int)SendMessage(handle, EM_GETLINECOUNT, IntPtr.Zero, IntPtr.Zero));
         }
 
         public static void ScrollLines(IntPtr handle, int horizontal, int vertical)

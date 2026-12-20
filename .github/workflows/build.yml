@@ -23,14 +23,14 @@ jobs:
       - name: Self test
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath '.\src\bin\Release\net48\Nootepad--.exe' -ArgumentList '--selftest', "$PWD\selftest.txt" -PassThru -Wait
+          $p = Start-Process -FilePath '.\src\bin\Release\net48\Nootepad.exe' -ArgumentList '--selftest', "$PWD\selftest.txt" -PassThru -Wait
           Get-Content .\selftest.txt -TotalCount 1
           if ($p.ExitCode -ne 0) { throw "selftest failed (exit $($p.ExitCode))" }
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Nootepad--win64
+          name: Nootepad-win64
           path: |
-            src/bin/Release/net48/Nootepad--.exe
-            src/bin/Release/net48/Nootepad--.exe.config
+            src/bin/Release/net48/Nootepad.exe
+            src/bin/Release/net48/Nootepad.exe.config

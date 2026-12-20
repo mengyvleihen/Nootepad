@@ -1,21 +1,21 @@
-# Nootepad--（双窗小说校对器）
+# Nootepad（双窗小说校对器）
 
 一款为小说作者、编辑与校对人员设计的 Windows 双窗 TXT 校对工具：**同时打开原稿与修订稿，自动对比并高亮每一处差异**，内置行首缩进、段落空行、章节序号、标点全半角等小说校对常用功能。绿色单文件，免安装、无额外依赖。
 
-![Nootepad-- 双窗对比界面](https://github.com/mengyvleihen/Nootepad--/releases/download/v1.2.0/screenshot-compare.png)
+![Nootepad 双窗对比界面](https://github.com/mengyvleihen/Nootepad/releases/download/v1.3.0/screenshot-compare.png)
 
-> **关于名称**：本项目以 `Nootepad--` 作为发布名称（此前工作名为《双窗小说校对器》）。它是独立实现的原创程序（C# / WinForms），**不是 `notepad--` 或 Notepad++ 的代码分支，与二者没有代码继承关系**。在“尽快打开大文件、按需渲染”这一目标上，它和 notepad--、EmEditor 等编辑器追求一致；本项目采用了自己的实现方案（详见下文“大文件快速打开”）。
+> **关于名称**：程序名为 `Nootepad`（早期版本曾用名 `Nootepad--`、`双窗小说校对器`，配置会自动迁移）。它是独立实现的原创程序（C# / WinForms），**不是 `notepad--` 或 Notepad++ 的代码分支，与二者没有代码继承关系**。在“尽快打开大文件、按需渲染”这一目标上，它和 notepad--、EmEditor 等编辑器追求一致；本项目采用了自己的实现方案（详见下文“大文件快速打开”）。
 
 ## 功能特性
 
 ### 双窗对比
 - 只打开一份 TXT 时只有一个编辑窗格；同时打开两份时自动左右并排并开始对比。
-- 行级差异高亮：**左侧绿色** = 仅左稿有，**右侧粉色** = 仅右稿有，**黄色** = 同位置内容被修改（并在行内标出字符级差异片段）。
-- 左右同步滚动、差异概览条、上一处 / 下一处差异跳转。
-- 对比设置：左右对比起始行、模糊度（0–100，越低越严格、越高越宽松）、忽略空白差异、交换左右文件。
-- **对比起始点滑钮**：两个窗格左侧各有一个滑钮，拖动即可按光标所在行调整该侧起始行；选好后，该起始行与滑钮始终停靠在编辑区上四分之一处，方便对照前后文。与“对比设置”对话框双向同步。
-- **模糊度快捷栏**：双窗对比时，两窗格下方常驻一条模糊度滑块，拖动即生效并自动重新对比。
+- 行级差异高亮：**左侧绿色** = 仅左稿有，**右侧粉色** = 仅右稿有，**黄色** = 同位置内容被修改（并在行内标出字符级差异片段）；右侧另有差异概览条。
+- **始终同步滚动、上下逐行对齐**：对比模式下任一窗格上下滚动（滚轮、滚动条、键盘、翻页），另一侧都会按差异映射立即对齐到对应行；差异尚未算好时也按相对起点的偏移保持逐行对齐，算好后再自动校正，并支持自动换行时的“物理行 + 折行子行”对齐。
+- **光标处右键设置对比起始点**：在任一窗格把光标放到目标行，右键选择“设为左/右窗格对比起始点（第 N 行）”，该行之前的内容即不参与对比并自动重新对比；右键菜单还可“取消左/右窗格的对比起始点”。起点行会停在窗口上方约 1/4 处，左右两窗格的起点行始终处于同一水平高度（某一侧起点靠近文首时，两侧会一起贴近顶部），方便对照前后文。“对比设置”对话框里也可精确输入起始行。
+- **模糊度快捷栏**：双窗对比时，两窗格下方常驻一条模糊度滑块（0–100，越低越严格、越高越宽松），拖动即生效并自动重新对比。
 - **分隔条底部双按钮**：一键“同步两个窗口大小”（两窗格等宽）与“恢复默认两个窗口大小”；分隔条可拖动，双击可复位。
+- 上一处 / 下一处差异跳转；对比设置：左右对比起始行、模糊度、忽略空白差异、交换左右文件。
 
 ### 小说校对工具
 - 行首缩进添加 / 删除（缩进字符可自定义，可跳过章节标题行）。
@@ -28,10 +28,10 @@
 ### 通用编辑体验
 - 多标签页、新建 / 打开 / 保存 / 另存为、撤销 / 重做、剪切 / 复制 / 粘贴、全选、打印。
 - 查找与替换（含全部替换）、差异跳转快捷键。
-- 三种主题：明亮 / 护眼 / 深色；字体字号、自动换行、同步滚动、行号显示、缩放。
+- 三种主题：明亮 / 护眼 / 深色；字体字号、自动换行、行号显示、缩放。
 - 自动识别 UTF-8 / UTF-16 / GB18030 / BIG5 等编码与换行风格（CRLF / LF / CR）。
 - 首页欢迎页：打开文件、对比两份文件、最近打开记录（**右键可移除单条记录**，也可一键清除）。
-- 拖放打开文件；配置保存在程序同目录的 `Nootepad--_配置.txt`，可随程序一起拷贝。
+- 拖放打开文件；配置保存在程序同目录的 `Nootepad_配置.txt`，可随程序一起拷贝（首次运行时会自动读取并迁移旧名 `Nootepad--_配置.txt` / `双窗小说校对器_配置.txt`）。
 
 ### 大文件快速打开
 对 5 MB、3 万行的中文 TXT，单文件从启动到窗口可用约 **0.5–0.7 秒**（早期版本会卡住数秒甚至更久）。关键做法：
@@ -43,11 +43,18 @@
 
 ## 快速开始
 
-1. 直接下载可执行文件：[Nootepad--.exe（v1.2.0）](https://github.com/mengyvleihen/Nootepad--/releases/download/v1.2.0/Nootepad--.exe)（也可在 [Releases](https://github.com/mengyvleihen/Nootepad--/releases) 页面或 Actions 的构建产物中获取），或按下方步骤自行构建。
-2. 双击运行 `Nootepad--.exe`：
+1. 直接下载可执行文件：[Nootepad.exe（v1.3.0）](https://github.com/mengyvleihen/Nootepad/releases/download/v1.3.0/Nootepad.exe)（也可在 [Releases](https://github.com/mengyvleihen/Nootepad/releases) 页面或 Actions 的构建产物中获取），或按下方步骤自行构建。
+2. 双击运行 `Nootepad.exe`：
    - 首页点击“打开文件”只开一个窗格；点击“对比两份文件”同时选择两份 TXT 即进入双窗对比。
    - 也可以把一份或两份 TXT 直接拖到程序窗口，或拖到 exe 图标上。
-3. 配置文件为程序同目录的 `Nootepad--_配置.txt`，删除后会自动恢复默认设置。
+3. 配置文件为程序同目录的 `Nootepad_配置.txt`，删除后会自动恢复默认设置。
+
+### 设置对比起始点（右键）
+1. 在左（或右）窗格中点击目标行，把光标放到该行。
+2. 在光标位置右键 → 点击“设为左窗格对比起始点（第 N 行）”或“设为右窗格对比起始点（第 N 行）”。
+3. 程序立即从新的起点重新对比；需要取消时，在同一窗格右键 → “取消左/右窗格的对比起始点（当前起点第 M 行）”。
+
+![右键设置对比起始点](https://github.com/mengyvleihen/Nootepad/releases/download/v1.3.0/screenshot-startmenu.png)
 
 ## 构建
 
@@ -58,15 +65,15 @@
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 # 也可以直接编译（不带图标，其余功能相同）
-dotnet build .\src\Nootepad--.csproj -c Release
+dotnet build .\src\Nootepad.csproj -c Release
 ```
 
-产物位置：`src\bin\Release\net48\Nootepad--.exe`。
+产物位置：`src\bin\Release\net48\Nootepad.exe`。
 
 内置自测（无需界面，24 项覆盖差异算法不变量、模糊度阈值、小说工具、编码识别、配置读写等）：
 
 ```powershell
-.\src\bin\Release\net48\Nootepad--.exe --selftest .\selftest.txt
+.\src\bin\Release\net48\Nootepad.exe --selftest .\selftest.txt
 Get-Content .\selftest.txt -TotalCount 1   # 期望：passed=24 failed=0
 ```
 
@@ -75,11 +82,11 @@ Get-Content .\selftest.txt -TotalCount 1   # 期望：passed=24 failed=0
 ```
 .
 ├─ src/                       # 全部源码（C#，单工程）
-│  ├─ Nootepad--.csproj
+│  ├─ Nootepad.csproj
 │  ├─ Program.cs              # 入口、异常兜底
-│  ├─ MainForm.cs             # 主窗口、菜单/工具栏/标签页/对话框调度
-│  ├─ DocumentView.cs         # 标签页视图：双窗布局、分隔条、模糊度栏、异步对比
-│  ├─ EditorPane.cs           # 编辑窗格：高亮/搜索标记渲染、起始点滑钮、快速加载
+│  ├─ MainForm.cs             # 主窗口、菜单/工具栏/标签页/对话框调度、右键菜单
+│  ├─ DocumentView.cs         # 标签页视图：双窗布局、分隔条、模糊度栏、异步对比、滚动对齐
+│  ├─ EditorPane.cs           # 编辑窗格：高亮/搜索标记渲染、起点行对齐、快速加载
 │  ├─ DiffEngine.cs           # 行/字符级差异算法与模糊度阈值
 │  ├─ NovelTools.cs           # 小说校对文本处理（纯函数）
 │  ├─ NovelToolsDialogs.cs    # 对比设置、小说工具设置对话框

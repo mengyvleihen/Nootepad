@@ -9,9 +9,11 @@ namespace Nootepad
     /// <summary>应用配置，以“软件名_配置.txt”的形式保存在程序同目录。</summary>
     public sealed class AppConfig
     {
-        public const string AppName = "Nootepad--";
+        public const string AppName = "Nootepad";
         public const string ConfigFileName = AppName + "_配置.txt";
         public const int MaxRecent = 10;
+        /// <summary>旧版软件名对应的配置文件名：新版首次运行时自动沿用其内容。</summary>
+        private static readonly string[] LegacyConfigFileNames = { "Nootepad--_配置.txt", "双窗小说校对器_配置.txt" };
 
         // 窗口
         public int WindowX = int.MinValue;
@@ -24,7 +26,6 @@ namespace Nootepad
         public string FontName = "Microsoft YaHei UI";
         public float FontSize = 11f;
         public bool WordWrap = true;
-        public bool SyncScroll = true;
         public bool ShowOverview = true;
         public bool IgnoreWhitespace = false;
         public bool ShowLineNumbers = false;
@@ -69,7 +70,6 @@ namespace Nootepad
                 sb.AppendLine("FontName=" + (FontName ?? "").Replace("\r", "").Replace("\n", ""));
                 sb.AppendLine("FontSize=" + FontSize.ToString("0.##", CultureInfo.InvariantCulture));
                 sb.AppendLine("WordWrap=" + B(WordWrap));
-                sb.AppendLine("SyncScroll=" + B(SyncScroll));
                 sb.AppendLine("ShowOverview=" + B(ShowOverview));
                 sb.AppendLine("IgnoreWhitespace=" + B(IgnoreWhitespace));
                 sb.AppendLine("ShowLineNumbers=" + B(ShowLineNumbers));
@@ -133,6 +133,18 @@ namespace Nootepad
             string path = Path.Combine(AppPaths.ExeDir, ConfigFileName);
             try
             {
+                if (!File.Exists(path))
+                {
+                    // 从旧版软件名（Nootepad-- / 双窗小说校对器）的配置自动迁移
+                    foreach (string legacyName in LegacyConfigFileNames)
+                    {
+                        string legacy = Path.Combine(AppPaths.ExeDir, legacyName);
+                        if (!File.Exists(legacy)) continue;
+                        try { File.Copy(legacy, path, false); }
+                        catch { path = legacy; }
+                        break;
+                    }
+                }
                 if (!File.Exists(path)) return cfg;
                 string[] lines = File.ReadAllLines(path, Encoding.UTF8);
                 foreach (string raw in lines)
@@ -153,7 +165,6 @@ namespace Nootepad
                         case "FontName": if (!string.IsNullOrWhiteSpace(val)) cfg.FontName = val; break;
                         case "FontSize": float fs; if (float.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out fs)) cfg.FontSize = Math.Max(6f, Math.Min(48f, fs)); break;
                         case "WordWrap": cfg.WordWrap = ParseB(val); break;
-                        case "SyncScroll": cfg.SyncScroll = ParseB(val); break;
                         case "ShowOverview": cfg.ShowOverview = ParseB(val); break;
                         case "IgnoreWhitespace": cfg.IgnoreWhitespace = ParseB(val); break;
                         case "ShowLineNumbers": cfg.ShowLineNumbers = ParseB(val); break;

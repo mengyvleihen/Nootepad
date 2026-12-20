@@ -235,223 +235,20 @@ namespace Nootepad
         }
     }
 
-    /// <summary>编辑窗格左侧的“对比起始点”滑钮：滑钮固定在上方 1/4 高度处，
-    /// 上下拖动会让文本随之滚动、光标跟随滑钮所指的行；松开后该行即成为本窗格的对比起始行。</summary>
-    public sealed class CompareStartGutter : Control
-    {
-        private readonly EditorPane _owner;
-        private readonly ToolTip _tip = new ToolTip();
-        private bool _hover;
-        private bool _dragging;
-        private float _acc;
-        private int _lastY;
-        private int _dragLine;
-
-        public CompareStartGutter(EditorPane owner)
-        {
-            _owner = owner;
-            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            Width = Ui.Px(20);
-            TabStop = false;
-            _tip.InitialDelay = 300;
-        }
-
-        private bool InKnob(int y)
-        {
-            return Math.Abs(y - _owner.StartKnobY) <= Ui.Px(13);
-        }
-
-        private void UpdateTip()
-        {
-            int line = _owner.CompareStartLine;
-            string cur = line > 0 ? "第 " + (line + 1) + " 行" : "第 1 行（默认，从头开始对比）";
-            _tip.SetToolTip(this,
-                "对比起始点：" + cur +
-                "\n上下拖动滑钮：文本与光标随之移动，松开后滑钮所在行即成为对比起点（该行停在窗口上方 1/4 处）" +
-                "\n双击滑钮可复位到第 1 行");
-        }
-
-        public void NotifyStateChanged()
-        {
-            UpdateTip();
-            Invalidate();
-        }
-
-        protected override void OnMouseEnter(EventArgs e)
-        {
-            base.OnMouseEnter(e);
-            UpdateTip();
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var p = Theme.Current;
-            var g = e.Graphics;
-            g.Clear(p.PanelBg);
-            using (var pen = new Pen(p.HeaderBorder)) g.DrawLine(pen, Width - 1, 0, Width - 1, Height);
-
-            int cx = (Width - 1) / 2;
-            int ky = _owner.StartKnobY;
-            bool active = _dragging || _hover;
-            int top = Ui.Px(5), bottom = Math.Max(top, Height - Ui.Px(5));
-            // 轨道：滑钮之上为“起点之前（不参与对比）”，之下为“起点之后（参与对比）”
-            using (var pen = new Pen(p.Border, Math.Max(1f, Ui.Pxf(1.2f))))
-            {
-                if (ky > top) g.DrawLine(pen, cx, top, cx, Math.Min(bottom, ky));
-                if (ky < bottom)
-                {
-                    using (var pen2 = new Pen(Gfx.Blend(p.Accent, p.PanelBg, active ? 0.25 : 0.5), Math.Max(1f, Ui.Pxf(1.8f))))
-                        g.DrawLine(pen2, cx, Math.Max(top, ky), cx, bottom);
-                }
-            }
-            // 滑钮
-            int kw = Ui.Px(13), kh = Ui.Px(21);
-            var kr = new Rectangle(cx - kw / 2, ky - kh / 2, kw, kh);
-            if (active)
-                Gfx.FillRound(g, new Rectangle(kr.X - Ui.Px(3), kr.Y - Ui.Px(3), kr.Width + Ui.Px(6), kr.Height + Ui.Px(6)), Ui.Px(9), p.AccentSoft);
-            Gfx.FillRound(g, kr, Ui.Px(5), active ? p.AccentHover : p.Accent);
-            using (var pen = new Pen(p.AccentText, Math.Max(1f, Ui.Pxf(1.4f))) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-            {
-                int x1 = cx - Ui.Px(2), x2 = cx + Ui.Px(2);
-                g.DrawLine(pen, x1, ky - Ui.Px(3), x2, ky - Ui.Px(3));
-                g.DrawLine(pen, x1, ky + Ui.Px(3), x2, ky + Ui.Px(3));
-            }
-        }
-
-        private void StepLine(int dir)
-        {
-            var o = _owner;
-            int before = o.FirstVisiblePhysicalRow;
-            o.ScrollByPhysicalLines(dir);
-            if (o.FirstVisiblePhysicalRow == before) return;
-            int line = o.LineAtClientY(o.StartKnobY);
-            if (line < 0) line = 0;
-            if (line != _dragLine)
-            {
-                _dragLine = line;
-                o.PreviewCompareStartLine(line);
-                o.SetCompareStartLine(line);
-            }
-        }
-
-        protected override void OnMouseMove(MouseEventArgs e)
-        {
-            base.OnMouseMove(e);
-            if (_dragging)
-            {
-                int dy = e.Y - _lastY;
-                _lastY = e.Y;
-                if (dy == 0) return;
-                _acc += dy;
-                int lh = Math.Max(1, _owner.LineHeightNow);
-                while (_acc >= lh) { _acc -= lh; StepLine(1); }
-                while (_acc <= -lh) { _acc += lh; StepLine(-1); }
-                return;
-            }
-            bool hov = InKnob(e.Y);
-            if (hov != _hover)
-            {
-                _hover = hov;
-                Cursor = hov ? Cursors.SizeNS : Cursors.Default;
-                Invalidate();
-            }
-        }
-
-        protected override void OnMouseLeave(EventArgs e)
-        {
-            base.OnMouseLeave(e);
-            if (!_dragging && _hover) { _hover = false; Cursor = Cursors.Default; Invalidate(); }
-        }
-
-        protected override void OnMouseDown(MouseEventArgs e)
-        {
-            base.OnMouseDown(e);
-            if (e.Button != MouseButtons.Left || _dragging) return;
-            if (!InKnob(e.Y)) return;
-            var view = _owner.OwnerView;
-            if (view == null || !view.IsCompare) return;
-            view.SetActivePane(_owner);
-            _dragging = true;
-            _hover = true;
-            _acc = 0;
-            _lastY = e.Y;
-            _dragLine = _owner.LineAtClientY(_owner.StartKnobY);
-            Capture = true;
-            Cursor = Cursors.SizeNS;
-            _owner.PreviewCompareStartLine(_dragLine);
-            _owner.SetCompareStartLine(_dragLine);
-            UpdateTip();
-            Invalidate();
-        }
-
-        protected override void OnMouseUp(MouseEventArgs e)
-        {
-            base.OnMouseUp(e);
-            if (_dragging && e.Button == MouseButtons.Left) EndDrag(true);
-        }
-
-        protected override void OnMouseCaptureChanged(EventArgs e)
-        {
-            base.OnMouseCaptureChanged(e);
-            if (_dragging && !Capture) EndDrag(true);
-        }
-
-        private void EndDrag(bool commit)
-        {
-            if (!_dragging) return;
-            _dragging = false;
-            Capture = false;
-            _hover = InKnob(_lastY);
-            Cursor = _hover ? Cursors.SizeNS : Cursors.Default;
-            if (commit)
-            {
-                int line = Math.Max(0, _dragLine);
-                _owner.AlignLineToKnob(line, true);
-                var view = _owner.OwnerView;
-                if (view != null) view.SetPaneCompareStart(_owner, line);
-            }
-            UpdateTip();
-            Invalidate();
-        }
-
-        protected override void OnMouseDoubleClick(MouseEventArgs e)
-        {
-            base.OnMouseDoubleClick(e);
-            if (e.Button != MouseButtons.Left || !InKnob(e.Y)) return;
-            var view = _owner.OwnerView;
-            if (view == null || !view.IsCompare) return;
-            // 双击复位到第 1 行（从头开始对比）
-            _dragLine = 0;
-            _owner.ScrollTopToLine(0);
-            _owner.PreviewCompareStartLine(0);
-            _owner.SetCompareStartLine(0);
-            view.SetPaneCompareStart(_owner, 0);
-            UpdateTip();
-            Invalidate();
-        }
-
-        /// <summary>仅用于自动化截图自测：模拟按住滑钮拖动若干行后松开（正数向下、负数向上）。</summary>
-        public void SimulateDrag(int lines)
-        {
-            var view = _owner.OwnerView;
-            if (view == null || !view.IsCompare) return;
-            view.SetActivePane(_owner);
-            _dragging = true;
-            _hover = true;
-            _acc = 0;
-            _lastY = _owner.StartKnobY;
-            _dragLine = _owner.LineAtClientY(_owner.StartKnobY);
-            int n = Math.Abs(lines), dir = lines >= 0 ? 1 : -1;
-            for (int i = 0; i < n; i++) StepLine(dir);
-            EndDrag(true);
-        }
-    }
-
-    /// <summary>单个编辑窗格：标题条 + RichTextBox + 差异概览条，并负责差异/搜索高亮的渲染。</summary>
-    /// <summary>在 RichEdit 每次绘制前通知宿主：用于只对视口（可见区域）着色，长文档滚动/切换差异无需重排全文。</summary>
+    /// <summary>RichEdit 子类：绘制前回调用于视口高亮着色；处理消息后若首可见行变化则通知宿主（同步滚动）。</summary>
     internal sealed class EditorRichBox : RichTextBox
     {
         public Action BeforePaint;
+        public Action ScrollChanged;
+
+        private static bool MayScroll(int msg)
+        {
+            return msg == Native.WM_VSCROLL || msg == Native.WM_HSCROLL || msg == Native.WM_MOUSEWHEEL
+                || msg == 0x0100 || msg == 0x0101 || msg == 0x0102 // WM_KEYDOWN / WM_KEYUP / WM_CHAR
+                || msg == 0x0005 // WM_SIZE
+                || msg == Native.EM_LINESCROLL || msg == 0x00B5 || msg == Native.EM_SCROLLCARET
+                || msg == 0x0201 || msg == 0x0202; // WM_LBUTTONDOWN / WM_LBUTTONUP
+        }
 
         protected override void WndProc(ref Message m)
         {
@@ -459,7 +256,17 @@ namespace Nootepad
             {
                 try { BeforePaint(); } catch { }
             }
+            bool watch = ScrollChanged != null && IsHandleCreated && MayScroll(m.Msg);
+            int before = watch ? Native.GetFirstVisibleLine(Handle) : 0;
             base.WndProc(ref m);
+            if (watch && !IsDisposed && IsHandleCreated)
+            {
+                int after = Native.GetFirstVisibleLine(Handle);
+                if (after != before)
+                {
+                    try { ScrollChanged(); } catch { }
+                }
+            }
         }
     }
 
@@ -476,9 +283,9 @@ namespace Nootepad
         private readonly PaneHeader _header;
         private readonly RichTextBox _rtb;
         private readonly DiffOverview _overview;
-        private readonly CompareStartGutter _startGutter;
         private int[] _lineStarts = new int[] { 0 };
         private int _compareStartLine;
+        private int _suppressScrollNotify; // 程序主动滚动期间不触发“用户滚动 → 同步另一侧”
         private const int FastTextThreshold = 120000;
         private bool _loading;
         private bool _suppressTextChanged;
@@ -515,8 +322,6 @@ namespace Nootepad
             _overview = new DiffOverview { Visible = false };
             _overview.HunkClicked += idx => { _main.SetActivePane(this); _view.JumpToHunk(idx); };
 
-            _startGutter = new CompareStartGutter(this) { Visible = false };
-
             var box = new EditorRichBox
             {
                 BorderStyle = BorderStyle.None,
@@ -532,12 +337,12 @@ namespace Nootepad
                 ScrollBars = RichTextBoxScrollBars.ForcedVertical
             };
             box.BeforePaint = OnEditorBeforePaint;
+            box.ScrollChanged = OnEditorScrollChanged;
             _rtb = box;
             _rtb.TextChanged += OnRtbTextChanged;
             _rtb.SelectionChanged += OnRtbSelectionChanged;
             _rtb.Enter += (s, e) => { _main.SetActivePane(this); };
             _rtb.MouseDown += (s, e) => { _main.SetActivePane(this); };
-            _rtb.VScroll += (s, e) => { if (!_formatting && !_loading) _view.OnPaneScrolled(this); };
             _rtb.HandleCreated += (s, e) =>
             {
                 Native.SetMargins(_rtb.Handle, Ui.Px(10), Ui.Px(8));
@@ -555,7 +360,6 @@ namespace Nootepad
             };
 
             Controls.Add(_overview);
-            Controls.Add(_startGutter);
             Controls.Add(_rtb);
             Controls.Add(_header);
 
@@ -601,7 +405,6 @@ namespace Nootepad
         public PaneHeader Header { get { return _header; } }
         public TextDocument Document { get { return Doc; } }
         public DocumentView OwnerView { get { return _view; } }
-        public CompareStartGutter StartGutter { get { return _startGutter; } }
         public bool IsLeftSide { get { return _isLeft; } }
         public TextDocument Doc { get; private set; }
         public int LineCount { get { return _lineStarts.Length; } }
@@ -829,8 +632,6 @@ namespace Nootepad
             bool compare = _view != null && _view.IsCompare;
             _overviewVisible = compare && _main.Config.ShowOverview;
             if (_overview.Visible != _overviewVisible) _overview.Visible = _overviewVisible;
-            bool showGutter = compare;
-            if (_startGutter.Visible != showGutter) _startGutter.Visible = showGutter;
             PerformLayout();
         }
 
@@ -841,7 +642,6 @@ namespace Nootepad
             _rtb.BackColor = p.EditorBg;
             _rtb.ForeColor = p.EditorFg;
             _header.ApplyTheme();
-            _startGutter.NotifyStateChanged();
             RefreshFormatting();
         }
 
@@ -851,12 +651,10 @@ namespace Nootepad
             int w = ClientSize.Width, h = ClientSize.Height;
             int headerH = _header.Height;
             int ovW = _overviewVisible ? _overview.Width : 0;
-            int gutW = _startGutter.Visible ? _startGutter.Width : 0;
             int bodyH = Math.Max(0, h - headerH);
             _header.SetBounds(0, 0, w, headerH);
             _overview.SetBounds(w - ovW, headerH, ovW, bodyH);
-            if (_startGutter.Visible) _startGutter.SetBounds(0, headerH, gutW, bodyH);
-            _rtb.SetBounds(gutW, headerH, Math.Max(0, w - ovW - gutW), bodyH);
+            _rtb.SetBounds(0, headerH, Math.Max(0, w - ovW), bodyH);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -1257,63 +1055,33 @@ namespace Nootepad
         }
 
         // ------------------------------------------------------------------
-        // 滚动定位
+        // 滚动定位与对比起点对齐
         // ------------------------------------------------------------------
-        public void ScrollToLine(int line, bool contextAbove, bool moveCaret)
+        /// <summary>程序主动滚动（不触发“用户滚动 → 同步另一侧”回调）。</summary>
+        private void ProgrammaticScroll(IntPtr h, int delta)
         {
-            if (_rtb.IsDisposed) return;
-            int lc = _lineStarts.Length;
-            if (line < 0) line = 0;
-            if (line >= lc) line = lc - 1;
-            int charIdx = _lineStarts[line];
-            IntPtr h = _rtb.Handle;
-            int phys = Native.GetPhysicalLineFromChar(h, charIdx);
-            int first = Native.GetFirstVisibleLine(h);
-            int lineH = Math.Max(1, _rtb.Font.Height);
-            int vis = Math.Max(1, _rtb.ClientSize.Height / lineH);
-            int margin = contextAbove ? Math.Min(vis / 3, Math.Max(0, vis / 4)) : 0;
-            int delta = phys - first - margin;
-            if (delta != 0) Native.ScrollLines(h, 0, delta);
-            if (moveCaret)
-            {
-                _rtb.Select(charIdx, 0);
-            }
+            if (delta == 0) return;
+            _suppressScrollNotify++;
+            try { Native.ScrollLines(h, 0, delta); }
+            finally { _suppressScrollNotify--; }
         }
 
-        public void ScrollTopToLine(int line)
+        /// <summary>编辑区首可见行发生变化时由 EditorRichBox 回调：只有用户滚动/自动滚动才同步另一侧。</summary>
+        private void OnEditorScrollChanged()
         {
-            if (_rtb.IsDisposed) return;
-            int lc = _lineStarts.Length;
-            if (line < 0) line = 0;
-            if (line >= lc) line = lc - 1;
-            IntPtr h = _rtb.Handle;
-            int phys = Native.GetPhysicalLineFromChar(h, _lineStarts[line]);
-            int first = Native.GetFirstVisibleLine(h);
-            if (phys != first) Native.ScrollLines(h, 0, phys - first);
+            if (_rtb == null || _rtb.IsDisposed || _loading || _formatting || _suppressScrollNotify > 0) return;
+            var v = _view;
+            if (v != null) v.OnPaneScrolled(this);
         }
 
-        // ------------------------------------------------------------------
-        // 对比起始点滑钮支持
-        // ------------------------------------------------------------------
         public int CompareStartLine { get { return _compareStartLine; } }
         public int CaretLine
         {
             get { int line, col; GetCaretLineCol(out line, out col); return line; }
         }
-        public int EditorViewportHeight { get { return _rtb.IsDisposed ? 0 : _rtb.ClientSize.Height; } }
-        public int FirstVisiblePhysicalRow { get { return _rtb.IsDisposed ? 0 : Native.GetFirstVisibleLine(_rtb.Handle); } }
-        public int LineHeightNow
-        {
-            get
-            {
-                if (_rtb.IsDisposed) return 16;
-                try { return EditorLineHeight(_rtb.Handle, Native.GetFirstVisibleLine(_rtb.Handle)); }
-                catch { return 16; }
-            }
-        }
 
-        /// <summary>滑钮固定在编辑区上方 1/4 处的 Y 坐标（相对编辑区顶部）。</summary>
-        public int StartKnobY
+        /// <summary>编辑区上方约 1/4 高度处的 Y 坐标（相对编辑区顶部）：设为对比起始点的行会停在这里，便于对照前后文。</summary>
+        public int QuarterY
         {
             get
             {
@@ -1329,30 +1097,98 @@ namespace Nootepad
         public void SetCompareStartLine(int line)
         {
             int v = Math.Max(0, line);
-            if (_compareStartLine == v)
-            {
-                if (_startGutter != null) _startGutter.NotifyStateChanged();
-                return;
-            }
+            if (_compareStartLine == v) return;
             _compareStartLine = v;
-            if (_startGutter != null) _startGutter.NotifyStateChanged();
             UpdateHeader();
         }
 
-        public void ScrollByPhysicalLines(int delta)
+        /// <summary>某逻辑行在编辑区中的物理行号（自动换行时一个逻辑行可能占多个物理行）。</summary>
+        public int PhysicalRowOfLogicalLine(int line)
         {
-            if (_rtb.IsDisposed || delta == 0) return;
-            Native.ScrollLines(_rtb.Handle, 0, delta);
-        }
-
-        /// <summary>移动文本光标到指定逻辑行开头（拖动滑钮时用于预览起始行）。</summary>
-        public void PreviewCompareStartLine(int line)
-        {
-            if (_rtb.IsDisposed) return;
+            if (_rtb.IsDisposed) return 0;
             if (_lineStarts == null || _lineStarts.Length == 0) RebuildLineStarts();
             if (line < 0) line = 0;
             if (line >= _lineStarts.Length) line = _lineStarts.Length - 1;
-            try { _rtb.Select(_lineStarts[line], 0); } catch { }
+            return Native.GetPhysicalLineFromChar(_rtb.Handle, _lineStarts[line]);
+        }
+
+        /// <summary>当前首个可见物理行号。</summary>
+        public int FirstVisiblePhysicalRow
+        {
+            get { return _rtb.IsDisposed ? 0 : Native.GetFirstVisibleLine(_rtb.Handle); }
+        }
+
+        /// <summary>首个可见物理行位于其所属逻辑行的第几个换行子行（行首或未换行时为 0）。</summary>
+        public int TopSubRow
+        {
+            get
+            {
+                if (_rtb.IsDisposed) return 0;
+                int top = FirstVisibleLineNumber;
+                int sub = FirstVisiblePhysicalRow - PhysicalRowOfLogicalLine(top);
+                return sub > 0 ? sub : 0;
+            }
+        }
+
+        /// <summary>某逻辑行在编辑区中占用的物理行数（自动换行后至少 1 行）。</summary>
+        public int PhysicalRowsOfLogicalLine(int line)
+        {
+            if (_rtb.IsDisposed) return 1;
+            if (_lineStarts == null || _lineStarts.Length == 0) RebuildLineStarts();
+            if (line < 0) line = 0;
+            if (line >= _lineStarts.Length) line = _lineStarts.Length - 1;
+            IntPtr h = _rtb.Handle;
+            int start = Native.GetPhysicalLineFromChar(h, _lineStarts[line]);
+            int end = line + 1 < _lineStarts.Length
+                ? Native.GetPhysicalLineFromChar(h, _lineStarts[line + 1])
+                : Native.GetLineCount(h);
+            return Math.Max(1, end - start);
+        }
+
+        /// <summary>把首个可见位置滚动到指定物理行（程序主动滚动，不触发同步回调）。</summary>
+        public void ScrollFirstVisiblePhysicalRow(int physRow)
+        {
+            if (_rtb.IsDisposed) return;
+            if (physRow < 0) physRow = 0;
+            IntPtr h = _rtb.Handle;
+            int cur = Native.GetFirstVisibleLine(h);
+            if (physRow == cur) return;
+            ProgrammaticScroll(h, physRow - cur);
+        }
+
+        public void ScrollToLine(int line, bool contextAbove, bool moveCaret)
+        {
+            if (_rtb.IsDisposed) return;
+            int lc = _lineStarts.Length;
+            if (line < 0) line = 0;
+            if (line >= lc) line = lc - 1;
+            int charIdx = _lineStarts[line];
+            IntPtr h = _rtb.Handle;
+            int phys = Native.GetPhysicalLineFromChar(h, charIdx);
+            int first = Native.GetFirstVisibleLine(h);
+            int lineH = Math.Max(1, _rtb.Font.Height);
+            int vis = Math.Max(1, _rtb.ClientSize.Height / lineH);
+            int margin = contextAbove ? Math.Min(vis / 3, Math.Max(0, vis / 4)) : 0;
+            int delta = phys - first - margin;
+            _suppressScrollNotify++;
+            try
+            {
+                if (delta != 0) Native.ScrollLines(h, 0, delta);
+                if (moveCaret) _rtb.Select(charIdx, 0);
+            }
+            finally { _suppressScrollNotify--; }
+        }
+
+        public void ScrollTopToLine(int line)
+        {
+            if (_rtb.IsDisposed) return;
+            int lc = _lineStarts.Length;
+            if (line < 0) line = 0;
+            if (line >= lc) line = lc - 1;
+            IntPtr h = _rtb.Handle;
+            int phys = Native.GetPhysicalLineFromChar(h, _lineStarts[line]);
+            int first = Native.GetFirstVisibleLine(h);
+            if (phys != first) ProgrammaticScroll(h, phys - first);
         }
 
         private int GetCharY(int charIndex, out bool ok)
@@ -1410,36 +1246,65 @@ namespace Nootepad
             return lo;
         }
 
-        /// <summary>滚动编辑区，使指定逻辑行的中心尽量落在滑钮所在的 1/4 高度处。</summary>
-        public void AlignLineToKnob(int line, bool moveCaret)
+        /// <summary>上方约 1/4 高度处对应的“距编辑区顶部物理行数”（左右窗格据此把起点行摆在同一高度）。</summary>
+        public int QuarterLeadRows
+        {
+            get
+            {
+                if (_rtb.IsDisposed) return 0;
+                IntPtr h = _rtb.Handle;
+                int first = Native.GetFirstVisibleLine(h);
+                int lineH = EditorLineHeight(h, first);
+                int targetRow = (int)Math.Round((QuarterY - lineH * 0.5) / (double)lineH);
+                return Math.Max(0, targetRow);
+            }
+        }
+
+        /// <summary>滚动编辑区，使指定逻辑行的中心尽量落在窗口上方约 1/4 高度处。</summary>
+        public void AlignLineToQuarter(int line)
+        {
+            AlignLineToLead(line, QuarterLeadRows);
+        }
+
+        /// <summary>
+        /// 滚动编辑区，使指定逻辑行的中心落在距顶部 leadRows 个物理行处（不超过 1/4 处的高度）。
+        /// 当起点上方行数不足（如起点是第 1 行）时 leadRows 会取更小的值，使左右两窗格的起点行仍处于同一水平高度。
+        /// </summary>
+        public void AlignLineToLead(int line, int leadRows)
         {
             if (_rtb.IsDisposed) return;
             if (_lineStarts == null || _lineStarts.Length == 0) RebuildLineStarts();
             if (line < 0) line = 0;
             if (line >= _lineStarts.Length) line = _lineStarts.Length - 1;
             IntPtr h = _rtb.Handle;
-            int knobY = StartKnobY;
+            int quarterY = QuarterY;
             int phys = Native.GetPhysicalLineFromChar(h, _lineStarts[line]);
             int first = Native.GetFirstVisibleLine(h);
             int lineH = EditorLineHeight(h, first);
-            int targetRow = (int)Math.Round((knobY - lineH * 0.5) / (double)lineH);
+            int targetRow = (int)Math.Round((quarterY - lineH * 0.5) / (double)lineH);
             if (targetRow < 0) targetRow = 0;
-            int wanted = Math.Max(0, phys - targetRow);
-            int delta = wanted - first;
-            if (delta != 0) Native.ScrollLines(h, 0, delta);
-            for (int i = 0; i < 3; i++)
+            if (leadRows < 0) leadRows = 0;
+            if (leadRows > targetRow) leadRows = targetRow;
+            int wanted = Math.Max(0, phys - leadRows);
+            int checkY = leadRows >= targetRow
+                ? quarterY
+                : Math.Max(0, Math.Min(_rtb.ClientSize.Height - 1, (int)Math.Round((leadRows + 0.5) * lineH)));
+            _suppressScrollNotify++;
+            try
             {
-                int got = LineAtClientY(knobY);
-                if (got == line) break;
-                int step = got < line ? 1 : -1;
-                int before = Native.GetFirstVisibleLine(h);
-                Native.ScrollLines(h, 0, step);
-                if (Native.GetFirstVisibleLine(h) == before) break;
+                int delta = wanted - first;
+                if (delta != 0) Native.ScrollLines(h, 0, delta);
+                for (int i = 0; i < 3; i++)
+                {
+                    int got = LineAtClientY(checkY);
+                    if (got == line) break;
+                    int step = got < line ? 1 : -1;
+                    int before = Native.GetFirstVisibleLine(h);
+                    Native.ScrollLines(h, 0, step);
+                    if (Native.GetFirstVisibleLine(h) == before) break;
+                }
             }
-            if (moveCaret)
-            {
-                try { _rtb.Select(_lineStarts[line], 0); } catch { }
-            }
+            finally { _suppressScrollNotify--; }
         }
 
         private int FirstVisibleLogicalLine()
